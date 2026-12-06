@@ -1,7 +1,7 @@
 {
   "name": "@queria-io/client",
   "version": "0.0.0-semantic-release",
-  "description": "Call Queria's APIs (geocoder, company-resolver) from JavaScript, and fill company and address fields of forms",
+  "description": "Call Queria's APIs (places, geocoder, company-resolver) from JavaScript, and fill company and address fields of forms",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -17,6 +17,10 @@
     "./dist/autofill/define.js"
   ],
   "exports": {
+    "./places": {
+      "types": "./dist/places/index.d.ts",
+      "default": "./dist/places/index.js"
+    },
     "./autofill": {
       "types": "./dist/autofill/index.d.ts",
       "default": "./dist/autofill/index.js"

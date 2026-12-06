@@ -1,0 +1,136 @@
+// Client for Queria Places (https://places.queria.io): place names, stations, shops and facilities in Japan.
+// Each function calls one endpoint and returns its JSON as is. This module imports nothing.
+
+export type PlacesOptions = {
+  /** Queria API key (`qa_`). Register the page's origin on the key at https://queria.io/settings/developer-keys */
+  key?: string;
+  /** Base URL of the API */
+  api?: string;
+  fetch?: typeof fetch;
+};
+
+export type Kind = "prefecture" | "city" | "former_city" | "town" | "station" | "poi" | "address";
+
+export type Suggestion = {
+  /** UUID, or null for a block-number address suggestion */
+  place_id: string | null;
+  name: string;
+  address: string | null;
+  kind: Kind;
+  type: string;
+  type_label: string;
+  lat: number;
+  lng: number;
+};
+
+export type Near = Suggestion & { distance_m: number };
+
+export type Place = Suggestion & {
+  country: string;
+  source_type: string;
+  source_id: string;
+  reading: string | null;
+  lg_code: string | null;
+  lines: string[] | null;
+  phone: string | null;
+  websites: string[] | null;
+  brand: string | null;
+  industry_code: string | null;
+  industry_detail_code: string | null;
+  industry_detail_name: string | null;
+};
+
+export type Source = { dataset: string; version: string; attribution: string[] };
+
+/** [west, south, east, north], as a GeoJSON bbox and MapLibre's `map.getBounds().toArray().flat()` */
+export type Bbox = readonly [number, number, number, number];
+
+type Filter = {
+  /** Only these types (see /v1/types) */
+  type?: readonly string[];
+  /** Leave these types out */
+  excludeType?: readonly string[];
+  limit?: number;
+};
+
+export type AutocompleteQuery = Filter & { q: string; lat?: number; lng?: number };
+export type SearchQuery = AutocompleteQuery & { bbox?: Bbox; industry?: string };
+export type NearbyQuery = Filter & {
+  lat?: number;
+  lng?: number;
+  /** Meters, 500 by default */
+  radius?: number;
+  /** Instead of lat, lng and radius */
+  bbox?: Bbox;
+  /** Japan Standard Industrial Classification, 2 to 4 digits */
+  industry?: string;
+  /** next_page_token of the response before */
+  pageToken?: string;
+};
+
+/** The API's error, with its code (invalid_request, invalid_key, rate_limited, ...) and HTTP status */
+export class PlacesError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PlacesError";
+  }
+}
+
+const DEFAULT_API = "https://places.queria.io";
+
+type Value = string | number | readonly (string | number)[] | undefined;
+
+/** Query parameters; an array repeats its name, undefined is left out */
+export const params = (values: Record<string, Value>): URLSearchParams =>
+  new URLSearchParams(
+    Object.entries(values).flatMap(([k, v]) =>
+      v === undefined ? [] : Array.isArray(v) ? v.map((x) => [k, String(x)]) : [[k, String(v)]],
+    ),
+  );
+
+const filter = (q: Filter) => ({ type: q.type, exclude_type: q.excludeType, limit: q.limit });
+
+/** The functions that call each endpoint, with the key and base URL set once */
+export const places = (options: PlacesOptions = {}) => {
+  const api = options.api ?? DEFAULT_API;
+  const f = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const call = async <T>(path: string, query: Record<string, Value>, init?: RequestInit): Promise<T> => {
+    const res = await f(`${api}${path}?${params({ ...query, key: options.key || undefined })}`, init);
+    const body = (await res.json().catch(() => ({}))) as T & { error?: { code: string; message: string } };
+    if (!res.ok) throw new PlacesError(res.status, body.error?.code ?? "internal", body.error?.message ?? res.statusText);
+    return body;
+  };
+  return {
+    /** Suggestions from partial input, for a search box. Call it as the user types */
+    autocomplete: (q: AutocompleteQuery, init?: RequestInit) =>
+      call<{ places: Suggestion[]; source: Source }>("/v1/autocomplete", { q: q.q, lat: q.lat, lng: q.lng, ...filter(q) }, init),
+    /** Places whose name or address has the words, nearest to lat and lng, or inside bbox */
+    search: (q: SearchQuery, init?: RequestInit) =>
+      call<{ places: Suggestion[]; source: Source }>(
+        "/v1/search",
+        { q: q.q, lat: q.lat, lng: q.lng, bbox: q.bbox?.join(","), industry: q.industry, ...filter(q) },
+        init,
+      ),
+    /** Places around a point, or inside the map view, nearest first */
+    nearby: (q: NearbyQuery, init?: RequestInit) =>
+      call<{ places: Near[]; next_page_token: string | null; source: Source }>(
+        "/v1/nearby",
+        { lat: q.lat, lng: q.lng, radius: q.radius, bbox: q.bbox?.join(","), industry: q.industry, page_token: q.pageToken, ...filter(q) },
+        init,
+      ),
+    /** A place's details by its ID */
+    place: (placeId: string, init?: RequestInit) =>
+      call<{ place: Place; source: Source }>(`/v1/places/${encodeURIComponent(placeId)}`, {}, init),
+    /** Up to 100 places' details by their IDs, in the same order; an ID not found gives an error in its place */
+    batch: (placeIds: readonly string[], init?: RequestInit) =>
+      call<{ results: ({ place: Place } | { error: { code: string; message: string } })[]; source: Source }>(
+        "/v1/places/batch",
+        {},
+        { ...init, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place_ids: placeIds }) },
+      ),
+  };
+};
