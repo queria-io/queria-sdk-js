@@ -42,3 +42,28 @@ describe("places", () => {
     expect(err).toMatchObject({ status: 401, code: "invalid_key" });
   });
 });
+
+describe("places on a server", () => {
+  it("asks for more than 100 IDs 100 at a time and keeps their order", async () => {
+    const f = vi.fn(async (_url: string, init?: RequestInit) => {
+      const ids = (JSON.parse(String(init?.body)) as { place_ids: string[] }).place_ids;
+      return new Response(JSON.stringify({ results: ids.map((id) => ({ place: { place_id: id } })), source: { version: "v" } }));
+    });
+    const ids = Array.from({ length: 250 }, (_, i) => `id${i}`);
+    const { results } = await places({ fetch: f as unknown as typeof fetch }).batch(ids);
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(results.map((r) => ("place" in r ? r.place.place_id : null))).toEqual(ids);
+  });
+
+  it("follows next_page_token through every page", async () => {
+    const f = vi.fn(async (url: string) => {
+      const token = new URL(url).searchParams.get("page_token");
+      return new Response(JSON.stringify({ places: [{ name: token ?? "0" }], next_page_token: token === null ? "10" : null, source: {} }));
+    });
+    const names: string[] = [];
+    for await (const page of places({ fetch: f as unknown as typeof fetch }).nearbyPages({ lat: 35.68, lng: 139.77 })) {
+      names.push(...page.places.map((p) => p.name));
+    }
+    expect(names).toEqual(["0", "10"]);
+  });
+});

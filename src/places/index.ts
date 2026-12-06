@@ -81,6 +81,8 @@ export class PlacesError extends Error {
 }
 
 const DEFAULT_API = "https://places.queria.io";
+/** IDs per call of /v1/places/batch */
+const BATCH_MAX = 100;
 
 type Value = string | number | readonly (string | number)[] | undefined;
 
@@ -104,7 +106,7 @@ export const places = (options: PlacesOptions = {}) => {
     if (!res.ok) throw new PlacesError(res.status, body.error?.code ?? "internal", body.error?.message ?? res.statusText);
     return body;
   };
-  return {
+  const endpoints = {
     /** Suggestions from partial input, for a search box. Call it as the user types */
     autocomplete: (q: AutocompleteQuery, init?: RequestInit) =>
       call<{ places: Suggestion[]; source: Source }>("/v1/autocomplete", { q: q.q, lat: q.lat, lng: q.lng, ...filter(q) }, init),
@@ -125,12 +127,39 @@ export const places = (options: PlacesOptions = {}) => {
     /** A place's details by its ID */
     place: (placeId: string, init?: RequestInit) =>
       call<{ place: Place; source: Source }>(`/v1/places/${encodeURIComponent(placeId)}`, {}, init),
-    /** Up to 100 places' details by their IDs, in the same order; an ID not found gives an error in its place */
-    batch: (placeIds: readonly string[], init?: RequestInit) =>
-      call<{ results: ({ place: Place } | { error: { code: string; message: string } })[]; source: Source }>(
-        "/v1/places/batch",
-        {},
-        { ...init, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place_ids: placeIds }) },
-      ),
+  };
+  type Batch = { results: ({ place: Place } | { error: { code: string; message: string } })[]; source: Source };
+  const batchOf = (ids: readonly string[], init?: RequestInit) =>
+    call<Batch>(
+      "/v1/places/batch",
+      {},
+      { ...init, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place_ids: ids }) },
+    );
+  return {
+    ...endpoints,
+    /**
+     * Places' details by their IDs, in the same order; an ID not found gives an error in its place.
+     * More than 100 IDs are asked for 100 at a time, one call after another
+     */
+    batch: async (placeIds: readonly string[], init?: RequestInit): Promise<Batch> => {
+      const chunks = Array.from({ length: Math.ceil(placeIds.length / BATCH_MAX) }, (_, i) =>
+        placeIds.slice(i * BATCH_MAX, (i + 1) * BATCH_MAX),
+      );
+      const answers = await chunks.reduce<Promise<Batch[]>>(
+        async (done, ids) => [...(await done), await batchOf(ids, init)],
+        Promise.resolve([]),
+      );
+      const last = answers.at(-1);
+      return { results: answers.flatMap((a) => a.results), source: last?.source ?? { dataset: "", version: "", attribution: [] } };
+    },
+    /** Every page of nearby, one page at a time, following next_page_token */
+    nearbyPages: async function* (q: NearbyQuery, init?: RequestInit) {
+      let token = q.pageToken;
+      do {
+        const page = await endpoints.nearby({ ...q, pageToken: token }, init);
+        yield page;
+        token = page.next_page_token ?? undefined;
+      } while (token !== undefined);
+    },
   };
 };
