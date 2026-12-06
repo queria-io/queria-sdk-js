@@ -1,8 +1,34 @@
 # @queria-io/client
 
-Call [Queria](https://queria.io/)'s APIs (geocoder, company-resolver) from JavaScript in the browser and in Node. To query and chart Queria's datasets, use [@queria-io/viz](https://github.com/queria-io/viz) instead.
+Call [Queria](https://queria.io/)'s APIs (places, geocoder, company-resolver) from JavaScript in the browser and in Node. To query and chart Queria's datasets, use [@queria-io/viz](https://github.com/queria-io/viz) instead.
 
 This package is in 0.x. Breaking changes can happen in any release until 1.0.
+
+## Places
+
+`@queria-io/client/places` calls [Queria Places](https://places.queria.io/docs): place names, stations, shops and facilities in Japan. Each function calls one endpoint and returns its JSON. It imports nothing, and it does not draw anything: for a search box on a map, use [@queria-io/maps](https://github.com/queria-io/maps).
+
+```js
+import { places } from "@queria-io/client/places";
+
+const api = places({ key: "qa_YOUR_KEY" });
+
+// Suggestions as the user types, nearest to the map's center first
+const { places: suggestions } = await api.autocomplete({ q: "すたば", lat: 35.6812, lng: 139.7671 });
+
+// Cafés inside the map view (MapLibre: map.getBounds().toArray().flat()), then the next page
+const page = await api.nearby({ bbox: [139.76, 35.67, 139.77, 35.68], type: ["coffee_shop"] });
+const next = page.next_page_token && (await api.nearby({ bbox: [139.76, 35.67, 139.77, 35.68], type: ["coffee_shop"], pageToken: page.next_page_token }));
+
+// Details of a saved place ID: reading, local government code, lines, and a shop's phone, websites, brand and industry code
+const { place } = await api.place(suggestions[0].place_id);
+```
+
+- `autocomplete`, `search`, `nearby`, `place` and `batch` (up to 100 IDs) take the API's parameters in camelCase (`excludeType`, `pageToken`). `type` and `excludeType` are arrays.
+- On a server (Node.js, Cloudflare Workers), the same functions work; keep the key in an environment variable and register no origin on it. `batch` takes more than 100 IDs and asks for them 100 at a time, and `nearbyPages(query)` yields every page of `nearby` (`for await (const page of api.nearbyPages({ bbox }))`).
+- An error from the API is thrown as `PlacesError`, with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...).
+- Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request when the user types again.
+- With a free key, show `source.attribution` where the results are shown.
 
 ## Company and address fields of a form
 
