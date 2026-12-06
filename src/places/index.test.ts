@@ -43,6 +43,14 @@ describe("places", () => {
   });
 });
 
+describe("responses", () => {
+  it("throws when a successful response is not JSON", async () => {
+    const f = vi.fn(async () => new Response("<html></html>", { status: 200 }));
+    const err = await places({ fetch: f as unknown as typeof fetch }).place("x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PlacesError);
+  });
+});
+
 describe("places on a server", () => {
   it("asks for more than 100 IDs 100 at a time and keeps their order", async () => {
     const f = vi.fn(async (_url: string, init?: RequestInit) => {
@@ -53,6 +61,20 @@ describe("places on a server", () => {
     const { results } = await places({ fetch: f as unknown as typeof fetch }).batch(ids);
     expect(f).toHaveBeenCalledTimes(3);
     expect(results.map((r) => ("place" in r ? r.place.place_id : null))).toEqual(ids);
+  });
+
+  it("keeps the attribution of every call and the caller's headers", async () => {
+    const f = vi.fn(async (_url: string, init?: RequestInit) => {
+      const ids = (JSON.parse(String(init?.body)) as { place_ids: string[] }).place_ids;
+      const attribution = ids[0] === "id0" ? ["A"] : ["B"];
+      return new Response(JSON.stringify({ results: [], source: { dataset: "d", version: "v", attribution } }));
+    });
+    const ids = Array.from({ length: 150 }, (_, i) => `id${i}`);
+    const { source } = await places({ fetch: f as unknown as typeof fetch }).batch(ids, { headers: { "X-Test": "1" } });
+    expect(source.attribution).toEqual(["A", "B"]);
+    const headers = new Headers(f.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("x-test")).toBe("1");
+    expect(headers.get("content-type")).toBe("application/json");
   });
 
   it("follows next_page_token through every page", async () => {

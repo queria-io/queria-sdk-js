@@ -24,6 +24,7 @@ const next = page.next_page_token && (await api.nearby({ bbox: [139.76, 35.67, 1
 const { place } = await api.place(suggestions[0].place_id);
 ```
 
+- `bbox` takes up to 1,000 m from its center to a corner (5,000 m when `type` has only listed types such as `train_station`); a wider map view gets `invalid_request`, so pass `lat`, `lng` and `radius` instead when zoomed out.
 - `autocomplete`, `search`, `nearby`, `place` and `batch` (up to 100 IDs) take the API's parameters in camelCase (`excludeType`, `pageToken`). `type` and `excludeType` are arrays.
 - On a server (Node.js, Cloudflare Workers), the same functions work; keep the key in an environment variable and register no origin on it. `batch` takes more than 100 IDs and asks for them 100 at a time, and `nearbyPages(query)` yields every page of `nearby` (`for await (const page of api.nearbyPages({ bbox }))`).
 - An error from the API is thrown as `PlacesError`, with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...).

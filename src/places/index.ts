@@ -42,8 +42,11 @@ export type Place = Suggestion & {
 
 export type Source = { dataset: string; version: string; attribution: string[] };
 
-/** [west, south, east, north], as a GeoJSON bbox and MapLibre's `map.getBounds().toArray().flat()` */
-export type Bbox = readonly [number, number, number, number];
+/**
+ * [west, south, east, north], as a GeoJSON bbox and MapLibre's `map.getBounds().toArray().flat()` (typed number[]).
+ * The API takes up to 1,000 m from its center to a corner (5,000 m when only listed types are asked for)
+ */
+export type Bbox = readonly [number, number, number, number] | readonly number[];
 
 type Filter = {
   /** Only these types (see /v1/types) */
@@ -102,8 +105,10 @@ export const places = (options: PlacesOptions = {}) => {
   const f = options.fetch ?? globalThis.fetch.bind(globalThis);
   const call = async <T>(path: string, query: Record<string, Value>, init?: RequestInit): Promise<T> => {
     const res = await f(`${api}${path}?${params({ ...query, key: options.key || undefined })}`, init);
-    const body = (await res.json().catch(() => ({}))) as T & { error?: { code: string; message: string } };
-    if (!res.ok) throw new PlacesError(res.status, body.error?.code ?? "internal", body.error?.message ?? res.statusText);
+    const body = (await res.json().catch(() => undefined)) as (T & { error?: { code: string; message: string } }) | undefined;
+    if (!res.ok || body === undefined) {
+      throw new PlacesError(res.status, body?.error?.code ?? "internal", body?.error?.message ?? (res.statusText || "The response is not JSON"));
+    }
     return body;
   };
   const endpoints = {
@@ -128,12 +133,17 @@ export const places = (options: PlacesOptions = {}) => {
     place: (placeId: string, init?: RequestInit) =>
       call<{ place: Place; source: Source }>(`/v1/places/${encodeURIComponent(placeId)}`, {}, init),
   };
+  const jsonHeaders = (headers?: HeadersInit) => {
+    const h = new Headers(headers);
+    h.set("Content-Type", "application/json");
+    return h;
+  };
   type Batch = { results: ({ place: Place } | { error: { code: string; message: string } })[]; source: Source };
   const batchOf = (ids: readonly string[], init?: RequestInit) =>
     call<Batch>(
       "/v1/places/batch",
       {},
-      { ...init, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place_ids: ids }) },
+      { ...init, method: "POST", headers: jsonHeaders(init?.headers), body: JSON.stringify({ place_ids: ids }) },
     );
   return {
     ...endpoints,
@@ -150,7 +160,12 @@ export const places = (options: PlacesOptions = {}) => {
         Promise.resolve([]),
       );
       const last = answers.at(-1);
-      return { results: answers.flatMap((a) => a.results), source: last?.source ?? { dataset: "", version: "", attribution: [] } };
+      // Each call's attribution names only the sources of its own places: show all of them
+      const attribution = [...new Set(answers.flatMap((a) => a.source?.attribution ?? []))];
+      return {
+        results: answers.flatMap((a) => a.results),
+        source: last ? { ...last.source, attribution } : { dataset: "", version: "", attribution: [] },
+      };
     },
     /** Every page of nearby, one page at a time, following next_page_token */
     nearbyPages: async function* (q: NearbyQuery, init?: RequestInit) {
