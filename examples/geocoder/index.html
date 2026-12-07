@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queria Geocoder: address to point and back</title>
+<link rel="stylesheet" href="../style.css">
+<aside>
+  <label>Address <input id="address" value="東京都千代田区丸の内1-9-1"></label>
+  <ol id="suggest"></ol>
+  <p class="muted">Suggestions come from /v1/autocomplete as you type. Enter runs /v1/forward. Click the map for /v1/reverse.</p>
+  <pre id="result"></pre>
+  <p id="error" class="error"></p>
+</aside>
+<main><div id="map"></div></main>
+<script type="module">
+  import { Map, Marker } from "https://cdn.jsdelivr.net/npm/@queria-io/maps/+esm";
+  import { $, call, el, guard, key } from "../_call.js";
+
+  const API = "https://geocoder.queria.io";
+  const map = new Map("map", { key, center: [139.767, 35.681], zoom: 15 });
+  const pin = new Marker({ position: [139.767, 35.681] }).addTo(map);
+
+  const forward = guard(async () => {
+    const { results } = await call(API, "/v1/forward", { address: $("address").value, include: "codes" });
+    const hit = results[0];
+    $("result").textContent = JSON.stringify(hit, null, 2);
+    if (hit?.lat != null) {
+      pin.setPosition([hit.lng, hit.lat]);
+      map.setCenter([hit.lng, hit.lat]);
+    }
+  });
+  const suggest = guard(async () => {
+    const { results } = await call(API, "/v1/autocomplete", { address: $("address").value, limit: 5 });
+    $("suggest").replaceChildren(...results.map((r) =>
+      el("li", r.address ?? r.matched_address, { onclick: () => { $("address").value = r.address ?? r.matched_address; forward(); } })));
+  });
+  const reverse = guard(async ({ lngLat }) => {
+    pin.setPosition([lngLat.lng, lngLat.lat]);
+    const reply = await call(API, "/v1/reverse", { lat: lngLat.lat, lng: lngLat.lng, include: "codes" });
+    $("result").textContent = JSON.stringify(reply, null, 2);
+  });
+
+  $("address").oninput = suggest;
+  $("address").onkeydown = (e) => e.key === "Enter" && forward();
+  map.maplibre.on("click", reverse);
+  forward();
+</script>

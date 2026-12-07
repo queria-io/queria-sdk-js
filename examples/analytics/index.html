@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queria Analytics: room for one more shop</title>
+<link rel="stylesheet" href="../style.css">
+<aside>
+  <label>Industry (JSIC code) <select id="industry">
+    <option value="7671">7671 Coffee shops</option>
+    <option value="5891">5891 Convenience stores</option>
+    <option value="6031">6031 Drugstores</option>
+    <option value="8231">8231 Cram schools</option>
+  </select></label>
+  <label>Catchment per shop (m) <input id="catchment" type="number" value="1000" step="250" min="250" max="3000"></label>
+  <p class="muted">GET /v1/saturation over the map view: for each 250 m mesh, the people within the catchment per shop if one more opens. Click the map for /v1/stats of a 1 km circle.</p>
+  <ol id="top"></ol>
+  <pre id="stats"></pre>
+  <p id="error" class="error"></p>
+</aside>
+<main><div id="map"></div></main>
+<script type="module">
+  import { Map } from "https://cdn.jsdelivr.net/npm/@queria-io/maps/+esm";
+  import { $, call, el, guard, key } from "../_call.js";
+
+  const API = "https://analytics.queria.io";
+  const map = new Map("map", { key, center: [139.3937, 35.6788], zoom: 13 });
+  // A 250 m mesh is 7.5" of longitude by 11.25" of latitude; the API returns its center
+  const square = ({ lng, lat }) => {
+    const [dx, dy] = [7.5 / 3600 / 2, 11.25 / 3600 / 2];
+    return { type: "Polygon", coordinates: [[[lng - dx, lat - dy], [lng + dx, lat - dy], [lng + dx, lat + dy], [lng - dx, lat + dy], [lng - dx, lat - dy]]] };
+  };
+  let drawn;
+
+  const saturation = guard(async () => {
+    const bbox = map.maplibre.getBounds().toArray().flat().join(",");
+    const { meshes } = await call(API, "/v1/saturation", {
+      bbox, industry: $("industry").value, catchment_m: $("catchment").value, limit: 500,
+    });
+    drawn?.remove();
+    drawn = await map.addGeoJSON({
+      type: "FeatureCollection",
+      features: meshes.map((m) => ({ type: "Feature", geometry: square(m), properties: { per_store: m.per_store_after_entry, stores: m.stores, demand: m.demand } })),
+    }, { color: "per_store", name: "People per shop", popup: ["per_store", "stores", "demand"], opacity: 0.6 });
+    $("top").replaceChildren(...meshes.slice(0, 10).map((m) =>
+      el("li", `${m.per_store_after_entry.toLocaleString()} people per shop`, { onclick: () => map.setCenter([m.lng, m.lat]) })));
+  });
+  const stats = guard(async ({ lngLat }) => {
+    const reply = await call(API, "/v1/stats", { lng: lngLat.lng, lat: lngLat.lat, radius_m: 1000, stats: "census,facilities" });
+    $("stats").textContent = JSON.stringify(reply.properties.stats, null, 2);
+  });
+
+  map.maplibre.on("moveend", saturation);
+  map.maplibre.on("click", stats);
+  $("industry").onchange = saturation;
+  $("catchment").onchange = saturation;
+  map.ready().then(saturation);
+</script>

@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queria Routes: routes and isochrones</title>
+<link rel="stylesheet" href="../style.css">
+<aside>
+  <label>Mode <select id="mode"><option>walk</option><option>car</option></select></label>
+  <label>Isochrone minutes <input id="minutes" type="number" value="10" min="1" max="60"></label>
+  <p class="muted">Click the map to add points. One point shows the area reachable in the given minutes (/v1/isochrone); two or more show the route through them (POST /v1/route).</p>
+  <button id="clear">Clear points</button>
+  <p id="summary"></p>
+  <p id="error" class="error"></p>
+</aside>
+<main><div id="map"></div></main>
+<script type="module">
+  import { Map, Marker } from "https://cdn.jsdelivr.net/npm/@queria-io/maps/+esm";
+  import { $, guard, key } from "../_call.js";
+
+  // @queria-io/maps calls routes.queria.io and draws the result
+  const map = new Map("map", { key, center: [139.767, 35.681], zoom: 14 });
+  let points = [];
+  let markers = [];
+  let drawn;
+  let latest = 0;
+
+  const draw = guard(async () => {
+    // Keep only the result of the last click: an earlier answer that arrives later is removed at once
+    const n = ++latest;
+    drawn?.remove();
+    drawn = undefined;
+    $("summary").textContent = "";
+    const mode = $("mode").value;
+    const result =
+      points.length === 1 ? await map.showIsochrone(points[0], { minutes: Number($("minutes").value), mode })
+      : points.length > 1 ? await map.showRoute(points, { mode })
+      : undefined;
+    if (n !== latest) return result?.remove();
+    drawn = result;
+    if (result?.route) {
+      const { minutes, distance_m } = result.route.properties;
+      $("summary").textContent = `${Math.round(minutes)} min, ${(distance_m / 1000).toFixed(1)} km`;
+    }
+  });
+
+  map.maplibre.on("click", ({ lngLat }) => {
+    points = [...points, [lngLat.lng, lngLat.lat]];
+    markers.push(new Marker({ position: points.at(-1), title: String(points.length) }).addTo(map));
+    draw();
+  });
+  $("clear").onclick = () => {
+    markers.forEach((m) => m.remove());
+    [points, markers] = [[], []];
+    draw();
+  };
+  $("mode").onchange = draw;
+  $("minutes").onchange = draw;
+</script>
