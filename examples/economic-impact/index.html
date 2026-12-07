@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queria Economic Impact: ripple effects of new demand</title>
+<link rel="stylesheet" href="../style.css">
+<aside>
+  <label>Input-output table <select id="table"></select></label>
+  <label>Sector <select id="sector"></select></label>
+  <label>Demand increase (million yen) <input id="amount" type="number" value="10000"></label>
+  <label>Consumption rate <input id="rate" type="number" value="0.7" step="0.05" min="0" max="1"></label>
+  <p class="muted">/v1/tables lists the tables, /v1/tables/{id} returns the sectors, and POST /v1/impact computes the effects. Leave the rate empty to skip the second-round effect.</p>
+  <p id="error" class="error"></p>
+</aside>
+<main style="padding: 1rem">
+  <table id="effects"></table>
+  <h3>Sectors whose output grows most</h3>
+  <ol id="sectors"></ol>
+</main>
+<script type="module">
+  import { $, call, el, guard } from "../_call.js";
+
+  const API = "https://economic-impact.queria.io";
+  const options = (select, items) => select.replaceChildren(...items.map(([value, text]) => el("option", text, { value })));
+  const { tables } = await call(API, "/v1/tables", { kind: "national" });
+  options($("table"), tables.map((t) => [t.table_id, t.title]));
+  $("table").value = "national_2020_37";
+
+  const sectors = guard(async () => {
+    const { sectors } = await call(API, `/v1/tables/${$("table").value}`);
+    options($("sector"), sectors.map((s) => [s.code, `${s.code} ${s.name}`]));
+  });
+  const impact = guard(async () => {
+    const rate = $("rate").value;
+    const r = await call(API, "/v1/impact", {}, {
+      table_id: $("table").value,
+      demand: [{ sector: $("sector").value, amount: Number($("amount").value) }],
+      ...(rate === "" ? {} : { consumption_rate: Number(rate) }),
+    });
+    const head = el("tr");
+    head.append(...["", "Output", "Value added", "Compensation"].map((h) => el("th", h)));
+    const row = (name, e) => {
+      const tr = el("tr");
+      tr.append(el("td", name), ...[e?.output, e?.value_added, e?.compensation].map((v) => el("td", v == null ? "-" : Math.round(v).toLocaleString(), { className: "n" })));
+      return tr;
+    };
+    $("effects").replaceChildren(head, row("Direct", r.direct), row("First-round indirect", r.first_indirect), row("Second-round indirect", r.second_indirect), row("Total", r.total));
+    $("sectors").replaceChildren(...r.sectors.toSorted((a, b) => b.total - a.total).slice(0, 10)
+      .map((s) => el("li", `${s.name}: ${Math.round(s.total).toLocaleString()}`)));
+  });
+
+  $("table").onchange = async () => { await sectors(); impact(); };
+  for (const id of ["sector", "amount", "rate"]) $(id).onchange = impact;
+  await sectors();
+  $("sector").value = "11";
+  impact();
+</script>

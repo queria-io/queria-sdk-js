@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queria Deflator: an amount in another period's prices</title>
+<link rel="stylesheet" href="../style.css">
+<aside>
+  <label>Series <select id="series"></select></label>
+  <label>Area <select id="area"></select></label>
+  <label>Amount (yen) <input id="amount" type="number" value="10000"></label>
+  <label>From <input id="from" value="1990"></label>
+  <label>To <input id="to" placeholder="latest"></label>
+  <p class="muted">Periods are written 2020 (calendar year), FY2020 (fiscal year), 2020Q1 or 2020-01. /v1/series lists the series and areas, /v1/convert converts, /v1/index returns the series.</p>
+  <p id="error" class="error"></p>
+</aside>
+<main style="padding: 1rem">
+  <h2 id="result"></h2>
+  <table id="index"></table>
+</main>
+<script type="module">
+  import { $, call, el, guard } from "../_call.js";
+
+  const API = "https://deflator.queria.io";
+  const { series } = await call(API, "/v1/series");
+  const options = (select, items) => select.replaceChildren(...items.map(([value, text]) => el("option", text, { value })));
+  const areas = () => options($("area"), series.find((s) => s.id === $("series").value).areas.map((a) => [a.code, a.name]));
+  options($("series"), series.map((s) => [s.id, s.name]));
+  $("series").value = "cpi";
+  areas();
+
+  const convert = guard(async () => {
+    const params = { series: $("series").value, area: $("area").value, amount: $("amount").value, from: $("from").value, to: $("to").value };
+    const r = await call(API, "/v1/convert", params);
+    $("result").textContent = `${r.amount.toLocaleString()} yen in ${r.from.period} is ${Math.round(r.result).toLocaleString()} yen in ${r.to.period}`;
+    const { values } = await call(API, "/v1/index", { series: params.series, area: params.area, frequency: "year" });
+    $("index").replaceChildren(...values.slice(-10).map((v) => {
+      const tr = el("tr");
+      tr.append(el("td", v.period), el("td", String(v.value), { className: "n" }));
+      return tr;
+    }));
+  });
+
+  $("series").onchange = () => { areas(); convert(); };
+  for (const id of ["area", "amount", "from", "to"]) $(id).onchange = convert;
+  convert();
+</script>

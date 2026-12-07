@@ -4,6 +4,8 @@ Call [Queria](https://queria.io/)'s APIs (places, geocoder, company-resolver) fr
 
 This package is in 0.x. Breaking changes can happen in any release until 1.0.
 
+[examples/](examples/) has one plain HTML page per Queria API (places, geocoder, company-resolver, profile, routes, analytics, deflator, economic impact, subsidy search) to copy from.
+
 ## Places
 
 `@queria-io/client/places` calls [Queria Places](https://places.queria.io/docs): place names, stations, shops and facilities in Japan. Each function calls one endpoint and returns its JSON. It imports nothing, and it does not draw anything: for a search box on a map, use [@queria-io/maps](https://github.com/queria-io/maps).

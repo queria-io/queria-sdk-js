@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queria Profile: what is at a point and in an area</title>
+<link rel="stylesheet" href="../style.css">
+<aside>
+  <p class="muted">Click the map for /v1/points: zoning, hazards, land price and the area's codes at that point. The municipality's indicators come from /v1/areas/{code}, with its code from the geocoder's /v1/reverse.</p>
+  <table id="point"></table>
+  <h3 id="area-name"></h3>
+  <table id="area"></table>
+  <p id="error" class="error"></p>
+</aside>
+<main><div id="map"></div></main>
+<script type="module">
+  import { Map, Marker } from "https://cdn.jsdelivr.net/npm/@queria-io/maps/+esm";
+  import { $, call, el, guard, key } from "../_call.js";
+
+  const API = "https://profile.queria.io";
+  const map = new Map("map", { key, center: [139.767, 35.681], zoom: 15 });
+  const pin = new Marker({ position: [139.767, 35.681] }).addTo(map);
+
+  // Each value comes as { value, as_of }, sometimes nested by kind (inundation.flood); show the ones that have a value
+  const rows = (obj, prefix = "") => Object.entries(obj).flatMap(([k, v]) =>
+    v && typeof v === "object" && "value" in v
+      ? v.value === null ? [] : [[prefix + k, typeof v.value === "object" ? JSON.stringify(v.value) : v.value, v.as_of ?? ""]]
+      : v && typeof v === "object" && !Array.isArray(v) ? rows(v, `${prefix}${k}.`) : []);
+  const table = (id, obj) => $(id).replaceChildren(...rows(obj).map((r) => {
+    const tr = el("tr");
+    tr.append(...r.map((x) => el("td", String(x))));
+    return tr;
+  }));
+
+  const at = guard(async (lng, lat) => {
+    pin.setPosition([lng, lat]);
+    const point = await call(API, "/v1/points", { lng, lat });
+    table("point", point);
+    // The point's municipality code comes from the geocoder
+    const { codes } = await call("https://geocoder.queria.io", "/v1/reverse", { lng, lat, include: "codes" });
+    const code = codes?.city_code;
+    if (!code) return;
+    const { area, indicators } = await call(API, `/v1/areas/${code}`);
+    $("area-name").textContent = `${area.name} (${area.code})`;
+    table("area", indicators);
+  });
+  map.maplibre.on("click", ({ lngLat }) => at(lngLat.lng, lngLat.lat));
+  at(139.767, 35.681);
+</script>

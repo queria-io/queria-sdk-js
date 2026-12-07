@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Queria Places: search and nearby on a map</title>
+<link rel="stylesheet" href="../style.css">
+<aside>
+  <label>Search (autocomplete) <input id="q" placeholder="東京駅" autocomplete="off"></label>
+  <label>Nearby type <select id="type"><option value="">(any)</option><option>coffee_shop</option><option>convenience_store</option><option>train_station</option><option>restaurant</option></select></label>
+  <p class="muted">Type to get suggestions near the map's center, or move the map to list places of the type in view. Click one for its details.</p>
+  <ol id="list"></ol>
+  <pre id="detail" class="muted"></pre>
+  <p id="error" class="error"></p>
+</aside>
+<main><div id="map"></div></main>
+<script type="module">
+  import { places } from "https://cdn.jsdelivr.net/npm/@queria-io/client/places/+esm";
+  import { Map, Marker } from "https://cdn.jsdelivr.net/npm/@queria-io/maps/+esm";
+
+  const key = new URLSearchParams(location.search).get("key") ?? "qa_YOUR_KEY";
+  const api = places({ key });
+  const map = new Map("map", { key, center: [139.767, 35.681], zoom: 16 });
+  const $ = (id) => document.getElementById(id);
+  let markers = [];
+  let controller;
+
+  // Show places as a numbered list and markers; clicking one loads /v1/places/{id}
+  const show = (found) => {
+    markers.forEach((m) => m.remove());
+    markers = found.map((p) => new Marker({ position: [p.lng, p.lat], title: p.name }).addTo(map));
+    $("list").replaceChildren(...found.map((p) => {
+      const li = document.createElement("li");
+      li.textContent = `${p.name} (${p.type_label ?? p.type})`;
+      li.onclick = async () => {
+        map.setCenter([p.lng, p.lat]);
+        const { place } = await api.place(p.place_id);
+        $("detail").textContent = JSON.stringify(place, null, 2);
+      };
+      return li;
+    }));
+  };
+  // Cancel the previous request when a new one starts
+  const run = async (call) => {
+    controller?.abort();
+    controller = new AbortController();
+    try {
+      $("error").textContent = "";
+      show((await call(controller.signal)).places);
+    } catch (e) {
+      if (e.name !== "AbortError") $("error").textContent = e.message;
+    }
+  };
+
+  $("q").oninput = () => {
+    const { lng, lat } = map.maplibre.getCenter();
+    if ($("q").value.trim()) run((signal) => api.autocomplete({ q: $("q").value, lat, lng }, { signal }));
+  };
+  const nearby = () => {
+    if (!$("type").value) return;
+    const bbox = map.maplibre.getBounds().toArray().flat();
+    run((signal) => api.nearby({ bbox, type: [$("type").value] }, { signal }));
+  };
+  $("type").onchange = nearby;
+  map.maplibre.on("moveend", nearby);
+</script>
