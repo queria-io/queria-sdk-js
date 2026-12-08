@@ -22,19 +22,19 @@
     const { results } = await call(API, "/v1/forward", { address: $("address").value, include: "codes" });
     const hit = results[0];
     $("result").textContent = JSON.stringify(hit, null, 2);
-    if (hit?.lat != null) {
-      pin.setPosition([hit.lng, hit.lat]);
-      map.setCenter([hit.lng, hit.lat]);
+    if (hit?.latitude != null) {
+      pin.setPosition([hit.longitude, hit.latitude]);
+      map.setCenter([hit.longitude, hit.latitude]);
     }
   });
   const suggest = guard(async () => {
     const { results } = await call(API, "/v1/autocomplete", { address: $("address").value, limit: 5 });
     $("suggest").replaceChildren(...results.map((r) =>
-      el("li", r.address ?? r.matched_address, { onclick: () => { $("address").value = r.address ?? r.matched_address; forward(); } })));
+      el("li", r.address, { onclick: () => { $("address").value = r.address; forward(); } })));
   });
   const reverse = guard(async ({ lngLat }) => {
     pin.setPosition([lngLat.lng, lngLat.lat]);
-    const reply = await call(API, "/v1/reverse", { lat: lngLat.lat, lng: lngLat.lng, include: "codes" });
+    const reply = await call(API, "/v1/reverse", { latitude: lngLat.lat, longitude: lngLat.lng, include: "codes" });
     $("result").textContent = JSON.stringify(reply, null, 2);
   });
 
