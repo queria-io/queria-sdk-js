@@ -9,11 +9,14 @@ export type PlacesOptions = {
   fetch?: typeof fetch;
 };
 
-export type Kind = "prefecture" | "city" | "former_city" | "town" | "station" | "poi" | "address";
+export type Kind = "prefecture" | "city" | "former_city" | "town" | "station" | "poi";
 
 export type Suggestion = {
-  /** UUID, or null for a block-number address suggestion */
-  place_id: string | null;
+  /**
+   * UUID. Places has no addresses down to block and lot numbers: for those, call the geocoder's
+   * autocomplete next to this one and append its results
+   */
+  place_id: string;
   name: string;
   address: string | null;
   kind: Kind;
