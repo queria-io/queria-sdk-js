@@ -1,7 +1,7 @@
 {
   "name": "@queria-io/client",
   "version": "0.0.0-semantic-release",
-  "description": "Call Queria's APIs (places, geocoder, company-resolver) from JavaScript, and fill company and address fields of forms",
+  "description": "Call Queria's APIs from JavaScript, and fill company and address fields of forms",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -17,9 +17,45 @@
     "./dist/autofill/define.js"
   ],
   "exports": {
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
     "./places": {
       "types": "./dist/places/index.d.ts",
       "default": "./dist/places/index.js"
+    },
+    "./geocoder": {
+      "types": "./dist/geocoder/index.d.ts",
+      "default": "./dist/geocoder/index.js"
+    },
+    "./company-resolver": {
+      "types": "./dist/company-resolver/index.d.ts",
+      "default": "./dist/company-resolver/index.js"
+    },
+    "./routes": {
+      "types": "./dist/routes/index.d.ts",
+      "default": "./dist/routes/index.js"
+    },
+    "./analytics": {
+      "types": "./dist/analytics/index.d.ts",
+      "default": "./dist/analytics/index.js"
+    },
+    "./profile": {
+      "types": "./dist/profile/index.d.ts",
+      "default": "./dist/profile/index.js"
+    },
+    "./deflator": {
+      "types": "./dist/deflator/index.d.ts",
+      "default": "./dist/deflator/index.js"
+    },
+    "./economic-impact": {
+      "types": "./dist/economic-impact/index.d.ts",
+      "default": "./dist/economic-impact/index.js"
+    },
+    "./subsidy-search": {
+      "types": "./dist/subsidy-search/index.d.ts",
+      "default": "./dist/subsidy-search/index.js"
     },
     "./autofill": {
       "types": "./dist/autofill/index.d.ts",

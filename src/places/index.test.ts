@@ -1,13 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { params, places, PlacesError } from "./index.js";
+import { places, PlacesError } from "./index.js";
 
 const ok = (body: unknown) => vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status: 200 }));
-
-describe("params", () => {
-  it("repeats an array's name and leaves undefined out", () => {
-    expect(String(params({ type: ["cafe", "bakery"], lat: 35.6, lng: undefined }))).toBe("type=cafe&type=bakery&lat=35.6");
-  });
-});
 
 describe("places", () => {
   it("sends the key and the query", async () => {
@@ -60,7 +54,7 @@ describe("places on a server", () => {
     const ids = Array.from({ length: 250 }, (_, i) => `id${i}`);
     const { results } = await places({ fetch: f as unknown as typeof fetch }).batch(ids);
     expect(f).toHaveBeenCalledTimes(3);
-    expect(results.map((r) => ("place" in r ? r.place.place_id : null))).toEqual(ids);
+    expect(results.map((r) => ("place" in r ? r.place.placeId : null))).toEqual(ids);
   });
 
   it("keeps the attribution of every call and the caller's headers", async () => {
