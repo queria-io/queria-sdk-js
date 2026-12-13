@@ -1,7 +1,12 @@
 // Place names, stations, shops and facilities in Japan: https://places.queria.io
-import { caller, type Options, QueriaError, segment } from "../core/index.js";
+import { caller, type Options, QueriaError, segment, type Source } from "../core/index.js";
+
+export type { Source };
 
 export type Kind = "prefecture" | "city" | "former_city" | "town" | "station" | "poi";
+
+/** The language of names. Other than `ja`, names are Wikidata's and fall back to Japanese */
+export type Language = "ja" | "en" | "zh-Hans" | "zh-Hant" | "ko";
 
 export type Suggestion = {
   placeId: string;
@@ -10,18 +15,29 @@ export type Suggestion = {
   kind: Kind;
   type: string;
   typeLabel: string;
-  lat: number;
-  lng: number;
+  latitude: number;
+  longitude: number;
 };
 
 export type Near = Suggestion & { distanceM: number };
+
+/** A Wikimedia Commons photo. Show `author`, `license` and `sourceUrl` near it */
+export type Photo = {
+  url: string;
+  width: number | null;
+  height: number | null;
+  author: string | null;
+  license: string | null;
+  licenseUrl: string | null;
+  sourceUrl: string | null;
+};
 
 export type Place = Suggestion & {
   country: string;
   sourceType: string;
   sourceId: string;
   reading: string | null;
-  lgCode: string | null;
+  localGovernmentCode: string | null;
   lines: string[] | null;
   phone: string | null;
   websites: string[] | null;
@@ -29,20 +45,35 @@ export type Place = Suggestion & {
   industryCode: string | null;
   industryDetailCode: string | null;
   industryDetailName: string | null;
+  openingHours: string | null;
+  wikidataId: string | null;
+  photos: Photo[];
 };
 
-export type Source = { dataset: string; version: string; attribution: string[] };
+export type PlaceType = {
+  type: string;
+  label: string;
+  /** `overture` or `queria` */
+  definedBy: string;
+  listed: boolean;
+  unattended: boolean;
+  description: string | null;
+};
 
 /** [west, south, east, north], as MapLibre's `map.getBounds().toArray().flat()` gives it */
 export type Bbox = readonly [number, number, number, number] | readonly number[];
 
-type Filter = { type?: readonly string[]; excludeType?: readonly string[]; limit?: number };
+type Filter = { type?: readonly string[]; excludeType?: readonly string[]; includeUnlisted?: boolean; limit?: number; language?: Language };
 
-export type AutocompleteQuery = Filter & { q: string; lat?: number; lng?: number };
+export type AutocompleteQuery = Filter & { q: string; latitude?: number; longitude?: number };
 export type SearchQuery = AutocompleteQuery & { bbox?: Bbox; industry?: string };
-export type NearbyQuery = Filter & { lat?: number; lng?: number; radius?: number; bbox?: Bbox; industry?: string; pageToken?: string };
+export type NearbyQuery = Filter & { latitude?: number; longitude?: number; radius?: number; bbox?: Bbox; industry?: string; cursor?: string };
+export type LanguageQuery = { language?: Language };
 
-type Batch = { results: ({ place: Place } | { error: { code: string; message: string } })[]; source: Source };
+export type SuggestionsResponse = { places: Suggestion[]; source: Source };
+export type NearbyResponse = { places: Near[]; nextCursor: string | null; source: Source };
+export type PlaceResponse = { place: Place; source: Source };
+export type BatchResponse = { results: ({ place: Place } | { error: { code: string; message: string } })[]; source: Source };
 
 export class PlacesError extends QueriaError {}
 
@@ -55,41 +86,40 @@ const withBbox = <Q extends { bbox?: Bbox }>(q: Q) => ({ ...q, bbox: q.bbox?.joi
 
 export const places = (options: Options = {}) => {
   const call = caller("https://places.queria.io", PlacesError, options);
-  const nearby = (q: NearbyQuery, init?: RequestInit) =>
-    call.get<{ places: Near[]; nextPageToken: string | null; source: Source }>("/v1/nearby", withBbox(q), init);
+  const nearby = (q: NearbyQuery, init?: RequestInit) => call.get<NearbyResponse>("/v1/nearby", withBbox(q), init);
   return {
     /** Suggestions from partial input, for a search box */
-    autocomplete: (q: AutocompleteQuery, init?: RequestInit) =>
-      call.get<{ places: Suggestion[]; source: Source }>("/v1/autocomplete", q, init),
+    autocomplete: (q: AutocompleteQuery, init?: RequestInit) => call.get<SuggestionsResponse>("/v1/autocomplete", q, init),
     /** Places whose name or address has the words */
-    search: (q: SearchQuery, init?: RequestInit) =>
-      call.get<{ places: Suggestion[]; source: Source }>("/v1/search", withBbox(q), init),
+    search: (q: SearchQuery, init?: RequestInit) => call.get<SuggestionsResponse>("/v1/search", withBbox(q), init),
     /** Places around a point, or inside the map view, nearest first */
     nearby,
     /** A place's details by its ID */
-    place: (placeId: string, init?: RequestInit) =>
-      call.get<{ place: Place; source: Source }>(`/v1/places/${segment(placeId)}`, {}, init),
+    place: (placeId: string, query: LanguageQuery = {}, init?: RequestInit) =>
+      call.get<PlaceResponse>(`/v1/places/${segment(placeId)}`, query, init),
     /** Places by their IDs, in the same order, 100 per call */
-    batch: async (placeIds: readonly string[], init?: RequestInit): Promise<Batch> => {
-      const answers = await chunks(placeIds, BATCH_MAX).reduce<Promise<Batch[]>>(
-        async (done, ids) => [...(await done), await call.post<Batch>("/v1/places/batch", { placeIds: ids }, {}, init)],
+    batch: async (placeIds: readonly string[], query: LanguageQuery = {}, init?: RequestInit): Promise<BatchResponse> => {
+      const answers = await chunks(placeIds, BATCH_MAX).reduce<Promise<BatchResponse[]>>(
+        async (done, ids) => [...(await done), await call.post<BatchResponse>("/v1/places/batch", { placeIds: ids }, query, init)],
         Promise.resolve([]),
       );
       const last = answers.at(-1);
-      const attribution = [...new Set(answers.flatMap((a) => a.source?.attribution ?? []))];
+      const attribution = [...new Set(answers.flatMap((a) => a.source?.attribution?.split(" / ") ?? []))].join(" / ");
       return {
         results: answers.flatMap((a) => a.results),
-        source: last ? { ...last.source, attribution } : { dataset: "", version: "", attribution: [] },
+        source: last ? { ...last.source, attribution } : { dataset: "", version: "", attribution },
       };
     },
+    /** The place types that `type` and `excludeType` take */
+    types: (init?: RequestInit) => call.get<{ types: PlaceType[] }>("/v1/types", {}, init),
     /** Every page of nearby */
     nearbyPages: async function* (q: NearbyQuery, init?: RequestInit) {
-      let token = q.pageToken;
+      let cursor = q.cursor;
       do {
-        const page = await nearby({ ...q, pageToken: token }, init);
+        const page = await nearby({ ...q, cursor }, init);
         yield page;
-        token = page.nextPageToken ?? undefined;
-      } while (token !== undefined);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor !== undefined);
     },
   };
 };

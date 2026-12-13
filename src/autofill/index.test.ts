@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { autofill, postalCode } from "./index.js";
 
 const ANSWERS: Record<string, unknown> = {
-  "/v1/autocomplete?name=": { candidates: [{ corporate_number: "1000000000001", name: "見本商事株式会社", prefecture: "愛知県", city: "名古屋市" }] },
+  "/v1/autocomplete?name=": { candidates: [{ legal_entity_number: "1000000000001", name: "見本商事株式会社", prefecture: "愛知県", city: "名古屋市" }] },
   "/v1/reverse": {
-    corporate_number: "1000000000001",
+    legal_entity_number: "1000000000001",
     name: "見本商事株式会社",
     furigana: "ミホンショウジ",
     prefecture: "愛知県",

@@ -6,18 +6,18 @@ const ok = (body: unknown) => vi.fn(async (_url: string, _init?: RequestInit) =>
 describe("places", () => {
   it("sends the key and the query", async () => {
     const f = ok({ places: [], source: {} });
-    await places({ key: "qa_test", fetch: f as unknown as typeof fetch }).autocomplete({ q: "すたば", lat: 35.69, lng: 139.7, excludeType: ["bus_stop"] });
+    await places({ key: "qa_test", fetch: f as unknown as typeof fetch }).autocomplete({ q: "すたば", latitude: 35.69, longitude: 139.7, excludeType: ["bus_stop"] });
     const url = new URL(String(f.mock.calls[0]?.[0]));
     expect(url.origin + url.pathname).toBe("https://places.queria.io/v1/autocomplete");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ q: "すたば", lat: "35.69", lng: "139.7", exclude_type: "bus_stop", key: "qa_test" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ q: "すたば", latitude: "35.69", longitude: "139.7", exclude_type: "bus_stop", key: "qa_test" });
   });
 
-  it("writes bbox and the page token as the API takes them", async () => {
-    const f = ok({ places: [], next_page_token: null, source: {} });
-    await places({ fetch: f as unknown as typeof fetch }).nearby({ bbox: [139.69, 35.68, 139.71, 35.7], pageToken: "10" });
+  it("writes bbox and the cursor as the API takes them", async () => {
+    const f = ok({ places: [], next_cursor: null, source: {} });
+    await places({ fetch: f as unknown as typeof fetch }).nearby({ bbox: [139.69, 35.68, 139.71, 35.7], cursor: "10" });
     const url = new URL(String(f.mock.calls[0]?.[0]));
     expect(url.searchParams.get("bbox")).toBe("139.69,35.68,139.71,35.7");
-    expect(url.searchParams.get("page_token")).toBe("10");
+    expect(url.searchParams.get("cursor")).toBe("10");
     expect(url.searchParams.has("key")).toBe(false);
   });
 
@@ -60,24 +60,24 @@ describe("places on a server", () => {
   it("keeps the attribution of every call and the caller's headers", async () => {
     const f = vi.fn(async (_url: string, init?: RequestInit) => {
       const ids = (JSON.parse(String(init?.body)) as { place_ids: string[] }).place_ids;
-      const attribution = ids[0] === "id0" ? ["A"] : ["B"];
+      const attribution = ids[0] === "id0" ? "A / C" : "B / C";
       return new Response(JSON.stringify({ results: [], source: { dataset: "d", version: "v", attribution } }));
     });
     const ids = Array.from({ length: 150 }, (_, i) => `id${i}`);
-    const { source } = await places({ fetch: f as unknown as typeof fetch }).batch(ids, { headers: { "X-Test": "1" } });
-    expect(source.attribution).toEqual(["A", "B"]);
+    const { source } = await places({ fetch: f as unknown as typeof fetch }).batch(ids, {}, { headers: { "X-Test": "1" } });
+    expect(source.attribution).toBe("A / C / B");
     const headers = new Headers(f.mock.calls[0]?.[1]?.headers);
     expect(headers.get("x-test")).toBe("1");
     expect(headers.get("content-type")).toBe("application/json");
   });
 
-  it("follows next_page_token through every page", async () => {
+  it("follows next_cursor through every page", async () => {
     const f = vi.fn(async (url: string) => {
-      const token = new URL(url).searchParams.get("page_token");
-      return new Response(JSON.stringify({ places: [{ name: token ?? "0" }], next_page_token: token === null ? "10" : null, source: {} }));
+      const token = new URL(url).searchParams.get("cursor");
+      return new Response(JSON.stringify({ places: [{ name: token ?? "0" }], next_cursor: token === null ? "10" : null, source: {} }));
     });
     const names: string[] = [];
-    for await (const page of places({ fetch: f as unknown as typeof fetch }).nearbyPages({ lat: 35.68, lng: 139.77 })) {
+    for await (const page of places({ fetch: f as unknown as typeof fetch }).nearbyPages({ latitude: 35.68, longitude: 139.77 })) {
       names.push(...page.places.map((p) => p.name));
     }
     expect(names).toEqual(["0", "10"]);

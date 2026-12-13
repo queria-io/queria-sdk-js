@@ -1,11 +1,11 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Queria Company Resolver: name to corporate number</title>
+<title>Queria Company Resolver: name to legal entity number</title>
 <link rel="stylesheet" href="../style.css">
 <aside>
   <label>Company name <input id="name" value="トヨタ自動車" autocomplete="off"></label>
   <label>Address (optional) <input id="address" placeholder="愛知県豊田市"></label>
-  <p class="muted">/v1/autocomplete suggests companies as you type. /v1/forward resolves the name and address to corporate numbers. Click a candidate for /v1/reverse.</p>
+  <p class="muted">/v1/autocomplete suggests companies as you type. /v1/forward resolves the name and address to legal entity numbers. Click a candidate for /v1/reverse.</p>
   <p id="error" class="error"></p>
 </aside>
 <main style="padding: 1rem">
@@ -18,9 +18,9 @@
 
   const API = "https://company-resolver.queria.io";
   const list = (candidates) => $("candidates").replaceChildren(...candidates.map((c) =>
-    el("li", `${c.name} ${c.prefecture ?? ""}${c.city ?? ""} (${c.corporate_number})`, {
+    el("li", `${c.name} ${c.prefecture ?? ""}${c.city ?? ""} (${c.legal_entity_number})`, {
       onclick: guard(async () => {
-        const company = await call(API, "/v1/reverse", { corporate_number: c.corporate_number });
+        const company = await call(API, "/v1/reverse", { legal_entity_number: c.legal_entity_number });
         $("detail").textContent = JSON.stringify(company, null, 2);
       }),
     })));

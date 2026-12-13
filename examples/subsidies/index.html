@@ -1,21 +1,21 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Queria Subsidy Search: subsidies a company may apply for</title>
+<title>Queria Subsidies: subsidies a company may apply for</title>
 <link rel="stylesheet" href="../style.css">
 <aside>
-  <label>Corporate number <input id="corporate_number" value="1180301018771"></label>
+  <label>Legal entity number <input id="legal_entity_number" value="1180301018771"></label>
   <label>Industry (JSIC division) <select id="industry">
     <option value="">(not set)</option><option value="D">D Construction</option><option value="E" selected>E Manufacturing</option>
     <option value="G">G Information and communications</option><option value="I">I Wholesale and retail</option>
     <option value="M">M Accommodations, eating and drinking</option><option value="P">P Medical, health care and welfare</option>
   </select></label>
-  <label>Employees <input id="employees" type="number" placeholder="from the corporate number"></label>
+  <label>Employees <input id="employees" type="number" placeholder="from the legal entity number"></label>
   <label>Purpose <select id="purpose">
     <option value="">(any)</option><option>設備整備・IT導入をしたい</option><option>新たな事業を行いたい</option>
     <option>販路拡大・海外展開をしたい</option><option>人材育成を行いたい</option><option>研究開発・実証事業を行いたい</option>
   </select></label>
   <label>Status <select id="status"><option>open</option><option>upcoming</option><option>all</option></select></label>
-  <p class="muted">GET /v1/subsidies. The corporate number gives the location and the number of employees; the other fields override it. The industry is not in the corporate number data, so choose it.</p>
+  <p class="muted">GET /v1/subsidies. The legal entity number gives the location and the number of employees; the other fields override it. The industry is not in the legal entity number data, so choose it.</p>
   <p id="error" class="error"></p>
 </aside>
 <main style="padding: 1rem">
@@ -25,8 +25,8 @@
 <script type="module">
   import { $, call, el, guard } from "../_call.js";
 
-  const API = "https://subsidy-search.queria.io";
-  const fields = ["corporate_number", "industry", "employees", "purpose", "status"];
+  const API = "https://subsidies.queria.io";
+  const fields = ["legal_entity_number", "industry", "employees", "purpose", "status"];
   const search = guard(async () => {
     const r = await call(API, "/v1/subsidies", { ...Object.fromEntries(fields.map((f) => [f, $(f).value])), limit: 20 });
     $("company").textContent = r.company ? `${r.company.name} (${r.company.city_name ?? "-"}), ${r.total} subsidies` : `${r.total} subsidies`;

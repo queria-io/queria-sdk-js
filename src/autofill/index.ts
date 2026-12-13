@@ -24,7 +24,7 @@ export type Fields = Partial<Record<FieldName, string>>;
 export const FIELDS = ["company", "corporate-number", "company-kana", "postal-code", "address", "invoice-number"] as const;
 export type FieldName = (typeof FIELDS)[number];
 
-type Company = { corporate_number: string; name: string; furigana?: string | null; prefecture?: string | null; city?: string | null };
+type Company = { legal_entity_number: string; name: string; furigana?: string | null; prefecture?: string | null; city?: string | null };
 type Reverse = Company & {
   /** The head office's postal code as the National Tax Agency publishes it (7 digits) */
   postal_code?: string | null;
@@ -66,10 +66,10 @@ export const companyFields = async (
   c: Company,
   signal: AbortSignal,
 ): Promise<Fields> => {
-  const r = await getJson<Reverse>(o.fetch, url(o, o.companyApi, "/v1/reverse", { corporate_number: c.corporate_number }), signal);
+  const r = await getJson<Reverse>(o.fetch, url(o, o.companyApi, "/v1/reverse", { legal_entity_number: c.legal_entity_number }), signal);
   return {
     company: r.name,
-    "corporate-number": r.corporate_number,
+    "corporate-number": r.legal_entity_number,
     "company-kana": r.furigana ?? "",
     address: [r.prefecture, r.city, r.street_number].map((s) => s ?? "").join("").normalize("NFKC"),
     "postal-code": postalCode(r.postal_code) ?? "",
