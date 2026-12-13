@@ -32,7 +32,7 @@ const { place } = await api.place(suggestions[0].placeId);
 - `api` changes the base URL, and `fetch` the function that sends requests.
 - An error from the API is thrown as the API's error class (`PlacesError`, `GeocoderError`, ...), with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...). All of them extend `QueriaError` from `@queria-io/client/core`.
 - Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request.
-- Show `source.attribution` where the results are shown. It is one string; economic-impact still returns a list.
+- Show `source.attribution` where the results are shown. It is one string.
 - `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
 - `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text.
 

@@ -1,8 +1,6 @@
 // Economic effects from input-output tables: https://economic-impact.queria.io
 import { caller, type Options, QueriaError, segment, type Source } from "../core/index.js";
 
-/** `attribution` is a list of lines here */
-export type TableSource = Source<string[]>;
 
 export type Kind = "national" | "linked" | "extended";
 
@@ -56,7 +54,7 @@ export type Impact = {
   /** The total output over the demand */
   multiplier: number | null;
   sectors: { code: string; name: string; direct: number; firstIndirect: number; secondIndirect: number | null; total: number }[];
-  source: TableSource;
+  source: Source;
 };
 
 export class EconomicImpactError extends QueriaError {}
@@ -65,10 +63,10 @@ export const economicImpact = (options: Options = {}) => {
   const call = caller("https://economic-impact.queria.io", EconomicImpactError, options);
   return {
     /** The input-output tables */
-    tables: (q: { kind?: Kind; year?: number } = {}, init?: RequestInit) => call.get<{ tables: Table[]; source: TableSource }>("/v1/tables", q, init),
+    tables: (q: { kind?: Kind; year?: number } = {}, init?: RequestInit) => call.get<{ tables: Table[]; source: Source }>("/v1/tables", q, init),
     /** A table's sectors */
     table: (tableId: string, init?: RequestInit) =>
-      call.get<{ table: Table; sectors: Sector[]; source: TableSource }>(`/v1/tables/${segment(tableId)}`, {}, init),
+      call.get<{ table: Table; sectors: Sector[]; source: Source }>(`/v1/tables/${segment(tableId)}`, {}, init),
     /** The effects of a final demand */
     impact: (body: ImpactBody, init?: RequestInit) => call.post<Impact>("/v1/impact", body, {}, init),
   };
