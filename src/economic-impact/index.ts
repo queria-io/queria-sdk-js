@@ -1,7 +1,6 @@
 // Economic effects from input-output tables: https://economic-impact.queria.io
 import { caller, type Options, QueriaError, segment, type Source } from "../core/index.js";
 
-
 export type Kind = "national" | "linked" | "extended";
 
 export type Table = {
