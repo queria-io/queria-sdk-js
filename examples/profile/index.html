@@ -31,10 +31,10 @@
 
   const at = guard(async (lng, lat) => {
     pin.setPosition([lng, lat]);
-    const point = await call(API, "/v1/points", { lng, lat });
+    const point = await call(API, "/v1/points", { latitude: lat, longitude: lng });
     table("point", point);
     // The point's municipality code comes from the geocoder
-    const { codes } = await call("https://geocoder.queria.io", "/v1/reverse", { lng, lat, include: "codes" });
+    const { codes } = await call("https://geocoder.queria.io", "/v1/reverse", { latitude: lat, longitude: lng, include: "codes" });
     const code = codes?.city_code;
     if (!code) return;
     const { area, indicators } = await call(API, `/v1/areas/${code}`);

@@ -6,25 +6,25 @@ This package is in 0.x. Breaking changes can happen in any release until 1.0.
 
 ## APIs
 
-Each API has its own entry point. Each function calls one endpoint: it takes the API's parameters in camelCase, sends them in snake_case, and returns the JSON with its keys in camelCase.
+Each API has its own entry point. Each function calls one endpoint: it takes the API's parameters in camelCase, sends them in snake_case, and returns the JSON with its keys in camelCase. Queries and responses are typed from each API's specification; the types are exported from the entry point.
 
 | Entry point | API | Functions |
 | --- | --- | --- |
-| `@queria-io/client/places` | [places.queria.io](https://queria.io/developers/places) | `autocomplete` `search` `nearby` `place` `batch` `nearbyPages` |
-| `@queria-io/client/geocoder` | [geocoder.queria.io](https://queria.io/developers/geocoder) | `forward` `forwardBatch` `autocomplete` `reverse` `code` |
-| `@queria-io/client/company-resolver` | [company-resolver.queria.io](https://queria.io/developers/company-resolver) | `autocomplete` `forward` `forwardBatch` `reverse` `security` |
+| `@queria-io/client/places` | [places.queria.io](https://queria.io/developers/places) | `autocomplete` `search` `nearby` `place` `batch` `types` `nearbyPages` |
+| `@queria-io/client/geocoder` | [geocoder.queria.io](https://queria.io/developers/geocoder) | `forward` `forwardBatch` `autocomplete` `reverse` `code` `regroup` |
+| `@queria-io/client/company-resolver` | [company-resolver.queria.io](https://queria.io/developers/company-resolver) | `autocomplete` `forward` `forwardBatch` `reverse` `security` `createJob` `job` `jobResult` |
 | `@queria-io/client/routes` | [routes.queria.io](https://queria.io/developers/routes) | `isochrone` `route` `matrix` |
-| `@queria-io/client/analytics` | [analytics.queria.io](https://queria.io/developers/analytics) | `stats` `saturation` `threshold` `industries` |
-| `@queria-io/client/profile` | [profile.queria.io](https://queria.io/developers/profile) | `points` `area` |
+| `@queria-io/client/analytics` | [analytics.queria.io](https://queria.io/developers/analytics) | `stats` `statsPost` `threshold` `saturation` `saturationPost` `industries` |
+| `@queria-io/client/profile` | [profile.queria.io](https://queria.io/developers/profile) | `point` `pointsBatch` `area` `areasBatch` `company` `companiesBatch` `financials` |
 | `@queria-io/client/deflator` | [deflator.queria.io](https://queria.io/developers/deflator) | `series` `convert` `index` |
 | `@queria-io/client/economic-impact` | [economic-impact.queria.io](https://queria.io/developers/economic-impact) | `tables` `table` `impact` |
-| `@queria-io/client/subsidy-search` | [subsidy-search.queria.io](https://queria.io/developers/subsidy-search) | `subsidies` |
+| `@queria-io/client/subsidies` | [subsidies.queria.io](https://queria.io/developers/subsidies) | `subsidies` |
 
 ```js
 import { places } from "@queria-io/client/places";
 
 const api = places({ key: "qa_YOUR_KEY" });
-const { places: suggestions } = await api.autocomplete({ q: "すたば", lat: 35.6812, lng: 139.7671 });
+const { places: suggestions } = await api.autocomplete({ q: "すたば", latitude: 35.6812, longitude: 139.7671 });
 const { place } = await api.place(suggestions[0].placeId);
 ```
 
@@ -32,8 +32,9 @@ const { place } = await api.place(suggestions[0].placeId);
 - `api` changes the base URL, and `fetch` the function that sends requests.
 - An error from the API is thrown as the API's error class (`PlacesError`, `GeocoderError`, ...), with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...). All of them extend `QueriaError` from `@queria-io/client/core`.
 - Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request.
-- Show `source.attribution` where the results are shown.
-- `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`.
+- Show `source.attribution` where the results are shown. It is one string; economic-impact still returns a list.
+- `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
+- `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text.
 
 [examples/](examples/) has one plain HTML page per API to copy from.
 

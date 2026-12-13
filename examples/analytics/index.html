@@ -23,7 +23,7 @@
   const API = "https://analytics.queria.io";
   const map = new Map("map", { key, center: [139.3937, 35.6788], zoom: 13 });
   // A 250 m mesh is 7.5" of longitude by 11.25" of latitude; the API returns its center
-  const square = ({ lng, lat }) => {
+  const square = ({ longitude: lng, latitude: lat }) => {
     const [dx, dy] = [7.5 / 3600 / 2, 11.25 / 3600 / 2];
     return { type: "Polygon", coordinates: [[[lng - dx, lat - dy], [lng + dx, lat - dy], [lng + dx, lat + dy], [lng - dx, lat + dy], [lng - dx, lat - dy]]] };
   };
@@ -40,10 +40,10 @@
       features: meshes.map((m) => ({ type: "Feature", geometry: square(m), properties: { per_store: m.per_store_after_entry, stores: m.stores, demand: m.demand } })),
     }, { color: "per_store", name: "People per shop", popup: ["per_store", "stores", "demand"], opacity: 0.6 });
     $("top").replaceChildren(...meshes.slice(0, 10).map((m) =>
-      el("li", `${m.per_store_after_entry.toLocaleString()} people per shop`, { onclick: () => map.setCenter([m.lng, m.lat]) })));
+      el("li", `${m.per_store_after_entry.toLocaleString()} people per shop`, { onclick: () => map.setCenter([m.longitude, m.latitude]) })));
   });
   const stats = guard(async ({ lngLat }) => {
-    const reply = await call(API, "/v1/stats", { lng: lngLat.lng, lat: lngLat.lat, radius_m: 1000, stats: "census,facilities" });
+    const reply = await call(API, "/v1/stats", { longitude: lngLat.lng, latitude: lngLat.lat, radius: 1000, stats: "census,facilities" });
     $("stats").textContent = JSON.stringify(reply.properties.stats, null, 2);
   });
 

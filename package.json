@@ -53,9 +53,9 @@
       "types": "./dist/economic-impact/index.d.ts",
       "default": "./dist/economic-impact/index.js"
     },
-    "./subsidy-search": {
-      "types": "./dist/subsidy-search/index.d.ts",
-      "default": "./dist/subsidy-search/index.js"
+    "./subsidies": {
+      "types": "./dist/subsidies/index.d.ts",
+      "default": "./dist/subsidies/index.js"
     },
     "./autofill": {
       "types": "./dist/autofill/index.d.ts",
