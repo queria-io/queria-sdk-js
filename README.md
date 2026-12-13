@@ -1,37 +1,41 @@
 # @queria-io/client
 
-Call [Queria](https://queria.io/)'s APIs (places, geocoder, company-resolver) from JavaScript in the browser and in Node. To query and chart Queria's datasets, use [@queria-io/viz](https://github.com/queria-io/viz) instead.
+Call [Queria](https://queria.io/)'s APIs from JavaScript in the browser and in Node. To query and chart Queria's datasets, use [@queria-io/viz](https://github.com/queria-io/viz) instead.
 
 This package is in 0.x. Breaking changes can happen in any release until 1.0.
 
-[examples/](examples/) has one plain HTML page per Queria API (places, geocoder, company-resolver, profile, routes, analytics, deflator, economic impact, subsidy search) to copy from.
+## APIs
 
-## Places
+Each API has its own entry point. Each function calls one endpoint: it takes the API's parameters in camelCase, sends them in snake_case, and returns the JSON with its keys in camelCase.
 
-`@queria-io/client/places` calls [Queria Places](https://places.queria.io/docs): place names, stations, shops and facilities in Japan. Each function calls one endpoint and returns its JSON. It imports nothing, and it does not draw anything: for a search box on a map, use [@queria-io/maps](https://github.com/queria-io/maps).
+| Entry point | API | Functions |
+| --- | --- | --- |
+| `@queria-io/client/places` | [places.queria.io](https://queria.io/developers/places) | `autocomplete` `search` `nearby` `place` `batch` `nearbyPages` |
+| `@queria-io/client/geocoder` | [geocoder.queria.io](https://queria.io/developers/geocoder) | `forward` `forwardBatch` `autocomplete` `reverse` `code` |
+| `@queria-io/client/company-resolver` | [company-resolver.queria.io](https://queria.io/developers/company-resolver) | `autocomplete` `forward` `forwardBatch` `reverse` `security` |
+| `@queria-io/client/routes` | [routes.queria.io](https://queria.io/developers/routes) | `isochrone` `route` `matrix` |
+| `@queria-io/client/analytics` | [analytics.queria.io](https://queria.io/developers/analytics) | `stats` `saturation` `threshold` `industries` |
+| `@queria-io/client/profile` | [profile.queria.io](https://queria.io/developers/profile) | `points` `area` |
+| `@queria-io/client/deflator` | [deflator.queria.io](https://queria.io/developers/deflator) | `series` `convert` `index` |
+| `@queria-io/client/economic-impact` | [economic-impact.queria.io](https://queria.io/developers/economic-impact) | `tables` `table` `impact` |
+| `@queria-io/client/subsidy-search` | [subsidy-search.queria.io](https://queria.io/developers/subsidy-search) | `subsidies` |
 
 ```js
 import { places } from "@queria-io/client/places";
 
 const api = places({ key: "qa_YOUR_KEY" });
-
-// Suggestions as the user types, nearest to the map's center first
 const { places: suggestions } = await api.autocomplete({ q: "すたば", lat: 35.6812, lng: 139.7671 });
-
-// Cafés inside the map view (MapLibre: map.getBounds().toArray().flat()), then the next page
-const page = await api.nearby({ bbox: [139.76, 35.67, 139.77, 35.68], type: ["coffee_shop"] });
-const next = page.next_page_token && (await api.nearby({ bbox: [139.76, 35.67, 139.77, 35.68], type: ["coffee_shop"], pageToken: page.next_page_token }));
-
-// Details of a saved place ID: reading, local government code, lines, and a shop's phone, websites, brand and industry code
-const { place } = await api.place(suggestions[0].place_id);
+const { place } = await api.place(suggestions[0].placeId);
 ```
 
-- `bbox` takes up to 1,000 m from its center to a corner (5,000 m when `type` has only listed types such as `train_station`); a wider map view gets `invalid_request`, so pass `lat`, `lng` and `radius` instead when zoomed out.
-- `autocomplete`, `search`, `nearby`, `place` and `batch` (up to 100 IDs) take the API's parameters in camelCase (`excludeType`, `pageToken`). `type` and `excludeType` are arrays.
-- On a server (Node.js, Cloudflare Workers), the same functions work; keep the key in an environment variable and register no origin on it. `batch` takes more than 100 IDs and asks for them 100 at a time, and `nearbyPages(query)` yields every page of `nearby` (`for await (const page of api.nearbyPages({ bbox }))`).
-- An error from the API is thrown as `PlacesError`, with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...).
-- Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request when the user types again.
-- With a free key, show `source.attribution` where the results are shown.
+- `key`: a browser key (`qa_`, with the page's origin registered) is sent as `?key=`. Any other key is sent as `Authorization: Bearer`; keep it on a server.
+- `api` changes the base URL, and `fetch` the function that sends requests.
+- An error from the API is thrown as the API's error class (`PlacesError`, `GeocoderError`, ...), with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...). All of them extend `QueriaError` from `@queria-io/client/core`.
+- Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request.
+- Show `source.attribution` where the results are shown.
+- `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`.
+
+[examples/](examples/) has one plain HTML page per API to copy from.
 
 ## Company and address fields of a form
 
