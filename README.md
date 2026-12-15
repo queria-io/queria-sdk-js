@@ -24,8 +24,12 @@ Each API has its own entry point. Each function calls one endpoint: it takes the
 import { places } from "@queria-io/client/places";
 
 const api = places({ key: "qa_YOUR_KEY" });
-const { places: suggestions } = await api.autocomplete({ q: "すたば", latitude: 35.6812, longitude: 139.7671 });
-const { place } = await api.place(suggestions[0].placeId);
+const language = "en";
+const { results } = await api.autocomplete({ q: "すたば", latitude: 35.6812, longitude: 139.7671, language });
+if (results.length) {
+  const { place } = await api.place(results[0].placeId, { language });
+  console.log(place.name);
+}
 ```
 
 - `key`: a browser key (`qa_`, with the page's origin registered) is sent as `?key=`. Any other key is sent as `Authorization: Bearer`; keep it on a server.
@@ -36,6 +40,15 @@ const { place } = await api.place(suggestions[0].placeId);
 - `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
 - `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text.
 
+### Location API fields
+
+Pass only the parameters defined for each endpoint. Unknown query parameters and JSON keys, including keys inside array items, cause a 400 `invalid_request` error.
+
+- Places returns lists in `results`. Each successful batch item contains `place` and `source`. Pass `language` on each request for names in another language. The default is `ja`, regardless of `Accept-Language`.
+- Company Resolver returns `results` from `autocomplete` and `forward`. Each `forwardBatch` item has the same shape as a single `forward` response. Read `batch.results[i].results` for the matches and `batch.results[i].source.version` for the index version. The status can still be `"candidates"`. Only CSV responses include the `X-Data-Version` header.
+- Geocoder (`forward`, `forwardBatch`) and Analytics (`statsPost`, `saturationPost`) accept `localGovernmentCode` as a string of five digits (`"13101"`) or six digits including the check digit (`"131016"`). Geocoder returns the five-digit `codes.cityCode` when you request codes. Analytics echoes the input in `properties.localGovernmentCode` for stats and `localGovernmentCode` for saturation.
+- Distances are in meters. Read `distance` on nearby places, on the nearest geocoder address, in route properties and legs, and on the travel time matrix. Routes also reports `snapDistance` on snapped points and `properties.spacing` on isochrones. Analytics uses `catchmentRadius` for saturation.
+
 [examples/](examples/) has one plain HTML page per API to copy from.
 
 ## Company and address fields of a form
@@ -45,7 +58,7 @@ const { place } = await api.place(suggestions[0].placeId);
 The APIs take a Queria API key. Create one at [queria.io/settings/developer-keys](https://queria.io/settings/developer-keys), register the page's origin (such as `https://example.com`) on it, and pass it as `key` in the script's URL.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@queria-io/client@0.3/dist/autofill/define.js?key=qa_YOUR_KEY"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@queria-io/client@0.7/dist/autofill/define.js?key=qa_YOUR_KEY"></script>
 
 <form>
   <input name="company" class="queria-company">

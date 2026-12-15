@@ -5,7 +5,7 @@ export type { Source };
 
 export type Kind = "prefecture" | "city" | "former_city" | "town" | "station" | "poi";
 
-/** The language of names. Other than `ja`, names are Wikidata's and fall back to Japanese */
+/** Set `language` explicitly for non-Japanese names. The default and fallback are Japanese. */
 export type Language = "ja" | "en" | "zh-Hans" | "zh-Hant" | "ko";
 
 export type Suggestion = {
@@ -19,7 +19,8 @@ export type Suggestion = {
   longitude: number;
 };
 
-export type Near = Suggestion & { distanceM: number };
+/** Distance from the search center in meters */
+export type Near = Suggestion & { distance: number };
 
 /** A Wikimedia Commons photo. Show `author`, `license` and `sourceUrl` near it */
 export type Photo = {
@@ -70,10 +71,10 @@ export type SearchQuery = AutocompleteQuery & { bbox?: Bbox; industry?: string }
 export type NearbyQuery = Filter & { latitude?: number; longitude?: number; radius?: number; bbox?: Bbox; industry?: string; cursor?: string };
 export type LanguageQuery = { language?: Language };
 
-export type SuggestionsResponse = { places: Suggestion[]; source: Source };
-export type NearbyResponse = { places: Near[]; nextCursor: string | null; source: Source };
+export type SuggestionsResponse = { results: Suggestion[]; source: Source };
+export type NearbyResponse = { results: Near[]; nextCursor: string | null; source: Source };
 export type PlaceResponse = { place: Place; source: Source };
-export type BatchResponse = { results: ({ place: Place } | { error: { code: string; message: string } })[]; source: Source };
+export type BatchResponse = { results: (PlaceResponse | { error: { code: string; message: string } })[]; source: Source };
 
 export class PlacesError extends QueriaError {}
 

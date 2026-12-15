@@ -43,7 +43,7 @@
     controller = new AbortController();
     try {
       $("error").textContent = "";
-      show((await call(controller.signal)).places);
+      show((await call(controller.signal)).results);
     } catch (e) {
       if (e.name !== "AbortError") $("error").textContent = e.message;
     }

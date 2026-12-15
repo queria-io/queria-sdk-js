@@ -17,15 +17,16 @@ export type IsochroneQuery = Walking & {
   direction?: "in" | "out";
 };
 
+/** Grid spacing is in meters */
 export type Isochrone = Feature<
   MultiPolygon,
-  { mode: Mode; minutes: number; direction: "in" | "out"; slope?: boolean; walkSpeed?: number; spacingM: number }
+  { mode: Mode; minutes: number; direction: "in" | "out"; slope?: boolean; walkSpeed?: number; spacing: number }
 > & { source: Source };
 
 export type Point = { latitude: number; longitude: number };
 
-/** A point moved onto the nearest road, or null when no road is near */
-export type Snapped = (Point & { snapDistanceM: number }) | null;
+/** A point on the nearest road with the distance from the input in meters, or null when no road is near */
+export type Snapped = (Point & { snapDistance: number }) | null;
 
 export type MatrixBody = Walking & {
   sources: readonly Point[];
@@ -42,7 +43,8 @@ export type Matrix = {
   walkSpeed?: number;
   /** `minutes[i][j]` is from `sources[i]` to `targets[j]` */
   minutes: (number | null)[][];
-  distanceM: (number | null)[][];
+  /** Road distances in meters, indexed like `minutes` */
+  distance: (number | null)[][];
   sources: Snapped[];
   targets: Snapped[];
   source: Source;
@@ -51,6 +53,7 @@ export type Matrix = {
 /** 2 to 10 points: the origin, the waypoints and the destination */
 export type RouteBody = Walking & { points: readonly Point[]; mode?: Mode };
 
+/** Total and per-leg road distances are in meters */
 export type Route = Feature<
   { type: "LineString"; coordinates: [number, number][] },
   {
@@ -58,12 +61,14 @@ export type Route = Feature<
     slope?: boolean;
     walkSpeed?: number;
     minutes: number;
-    distanceM: number;
+    distance: number;
     /** `legs[i]` is from `points[i]` to `points[i + 1]` */
-    legs: { minutes: number; distanceM: number; coordinates: number }[];
+    legs: { minutes: number; distance: number; coordinates: number }[];
     points: Snapped[];
   }
 > & { source: Source };
+
+const coordinates = ({ latitude, longitude }: Point) => ({ latitude, longitude });
 
 export class RoutesError extends QueriaError {}
 
@@ -73,8 +78,10 @@ export const routes = (options: Options = {}) => {
     /** The area reachable from a point within a time */
     isochrone: (q: IsochroneQuery, init?: RequestInit) => call.get<Isochrone>("/v1/isochrone", q, init),
     /** A route through two or more points */
-    route: (body: RouteBody, init?: RequestInit) => call.post<Route>("/v1/route", body, {}, init),
+    route: ({ points, ...options }: RouteBody, init?: RequestInit) =>
+      call.post<Route>("/v1/route", { ...options, points: points.map(coordinates) }, {}, init),
     /** Travel times between origins and destinations */
-    matrix: (body: MatrixBody, init?: RequestInit) => call.post<Matrix>("/v1/matrix", body, {}, init),
+    matrix: ({ sources, targets, ...options }: MatrixBody, init?: RequestInit) =>
+      call.post<Matrix>("/v1/matrix", { ...options, sources: sources.map(coordinates), targets: targets.map(coordinates) }, {}, init),
   };
 };
