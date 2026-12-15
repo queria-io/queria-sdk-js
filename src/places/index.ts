@@ -33,22 +33,23 @@ export type Photo = {
   sourceUrl: string | null;
 };
 
+/** Fields in an `include` group are absent unless requested and null when unavailable. */
 export type Place = Suggestion & {
   country: string;
   sourceType: string;
   sourceId: string;
   reading: string | null;
   localGovernmentCode: string | null;
-  lines: string[] | null;
-  phone: string | null;
-  websites: string[] | null;
-  brand: string | null;
-  industryCode: string | null;
-  industryDetailCode: string | null;
-  industryDetailName: string | null;
-  openingHours: string | null;
-  wikidataId: string | null;
-  photos: Photo[];
+  phone?: string | null;
+  websites?: string[] | null;
+  openingHours?: string | null;
+  brand?: string | null;
+  industryCode?: string | null;
+  industryDetailCode?: string | null;
+  industryDetailName?: string | null;
+  lines?: string[] | null;
+  photos?: Photo[] | null;
+  wikidataId?: string | null;
 };
 
 export type PlaceType = {
@@ -70,6 +71,8 @@ export type AutocompleteQuery = Filter & { q: string; latitude?: number; longitu
 export type SearchQuery = AutocompleteQuery & { bbox?: Bbox; industry?: string };
 export type NearbyQuery = Filter & { latitude?: number; longitude?: number; radius?: number; bbox?: Bbox; industry?: string; cursor?: string };
 export type LanguageQuery = { language?: Language };
+export type Include = "contact" | "industry" | "lines" | "photos" | "wikidata";
+export type PlaceQuery = LanguageQuery & { include?: readonly Include[] };
 
 export type SuggestionsResponse = { results: Suggestion[]; source: Source };
 export type NearbyResponse = { results: Near[]; nextCursor: string | null; source: Source };
@@ -84,6 +87,7 @@ const chunks = <T>(xs: readonly T[], n: number): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 
 const withBbox = <Q extends { bbox?: Bbox }>(q: Q) => ({ ...q, bbox: q.bbox?.join(",") });
+const details = ({ language, include }: PlaceQuery) => ({ language, include: include?.length ? include.join(",") : undefined });
 
 export const places = (options: Options = {}) => {
   const call = caller("https://places.queria.io", PlacesError, options);
@@ -96,12 +100,13 @@ export const places = (options: Options = {}) => {
     /** Places around a point, or inside the map view, nearest first */
     nearby,
     /** A place's details by its ID */
-    place: (placeId: string, query: LanguageQuery = {}, init?: RequestInit) =>
-      call.get<PlaceResponse>(`/v1/places/${segment(placeId)}`, query, init),
+    place: (placeId: string, query: PlaceQuery = {}, init?: RequestInit) =>
+      call.get<PlaceResponse>(`/v1/places/${segment(placeId)}`, details(query), init),
     /** Places by their IDs, in the same order, 100 per call */
-    batch: async (placeIds: readonly string[], query: LanguageQuery = {}, init?: RequestInit): Promise<BatchResponse> => {
+    batch: async (placeIds: readonly string[], query: PlaceQuery = {}, init?: RequestInit): Promise<BatchResponse> => {
+      const params = details(query);
       const answers = await chunks(placeIds, BATCH_MAX).reduce<Promise<BatchResponse[]>>(
-        async (done, ids) => [...(await done), await call.post<BatchResponse>("/v1/places/batch", { placeIds: ids }, query, init)],
+        async (done, ids) => [...(await done), await call.post<BatchResponse>("/v1/places/batch", { placeIds: ids }, params, init)],
         Promise.resolve([]),
       );
       const last = answers.at(-1);

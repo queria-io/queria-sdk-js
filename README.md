@@ -27,8 +27,8 @@ const api = places({ key: "qa_YOUR_KEY" });
 const language = "en";
 const { results } = await api.autocomplete({ q: "すたば", latitude: 35.6812, longitude: 139.7671, language });
 if (results.length) {
-  const { place } = await api.place(results[0].placeId, { language });
-  console.log(place.name);
+  const { place } = await api.place(results[0].placeId, { language, include: ["contact", "industry"] });
+  console.log(place.name, place.phone, place.brand);
 }
 ```
 
@@ -39,6 +39,37 @@ if (results.length) {
 - Show `source.attribution` where the results are shown. It is one string.
 - `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
 - `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text.
+
+### Request additional fields
+
+Pass an array in `include`. The SDK joins the names with commas. Omitting `include` or passing an empty array returns the default fields.
+
+For Places, `place` and `batch` return basic details such as the name, address and coordinates. Both accept the same groups in the URL query. Unrequested fields are absent. A requested field with no data is `null`, including lists such as `photos`.
+
+| Group | Fields on `place` |
+| --- | --- |
+| `contact` | `phone`, `websites`, `openingHours` |
+| `industry` | `brand`, `industryCode`, `industryDetailCode`, `industryDetailName` |
+| `lines` | `lines` |
+| `photos` | `photos` |
+| `wikidata` | `wikidataId` |
+
+For Profile, `point` and `pointsBatch` return `useDistrict`, `inundation.flood` and `elevation` by default. Add `pluvial_flood`, `storm_surge` or `tsunami` under `inundation`, or `landslide` and `liquefaction` at the top level. An unrequested layer is absent. A requested layer with no data has `value: null` and retains its coverage information.
+
+```js
+import { profile } from "@queria-io/client/profile";
+
+const api = profile({ key: "qa_YOUR_KEY" });
+const point = { latitude: 35.6812, longitude: 139.7671 };
+const single = await api.point({ ...point, include: ["pluvial_flood", "storm_surge"] });
+console.log(single.inundation.pluvialFlood?.value);
+
+// Up to 50 points share one top-level include in the JSON body.
+const { results } = await api.pointsBatch([point], { include: ["landslide", "liquefaction"] });
+for (const result of results) {
+  if (!("error" in result)) console.log(result.landslide?.value);
+}
+```
 
 ### Location API fields
 

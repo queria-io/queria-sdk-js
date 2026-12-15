@@ -17,6 +17,7 @@
 
   const key = new URLSearchParams(location.search).get("key") ?? "qa_YOUR_KEY";
   const api = places({ key });
+  const language = "en";
   const map = new Map("map", { key, center: [139.767, 35.681], zoom: 16 });
   const $ = (id) => document.getElementById(id);
   let markers = [];
@@ -31,7 +32,9 @@
       li.textContent = `${p.name} (${p.typeLabel})`;
       li.onclick = async () => {
         map.setCenter([p.longitude, p.latitude]);
-        const { place } = await api.place(p.placeId);
+        const { place } = await api.place(p.placeId, {
+          language, include: ["contact", "industry", "lines", "photos", "wikidata"],
+        });
         $("detail").textContent = JSON.stringify(place, null, 2);
       };
       return li;
@@ -51,12 +54,12 @@
 
   $("q").oninput = () => {
     const { lng: longitude, lat: latitude } = map.maplibre.getCenter();
-    if ($("q").value.trim()) run((signal) => api.autocomplete({ q: $("q").value, latitude, longitude }, { signal }));
+    if ($("q").value.trim()) run((signal) => api.autocomplete({ q: $("q").value, latitude, longitude, language }, { signal }));
   };
   const nearby = () => {
     if (!$("type").value) return;
     const bbox = map.maplibre.getBounds().toArray().flat();
-    run((signal) => api.nearby({ bbox, type: [$("type").value] }, { signal }));
+    run((signal) => api.nearby({ bbox, language, type: [$("type").value] }, { signal }));
   };
   $("type").onchange = nearby;
   map.maplibre.on("moveend", nearby);
