@@ -71,6 +71,29 @@ for (const result of results) {
 }
 ```
 
+### Profile units
+
+`area` and `areasBatch` return the area of a municipality or small area in square meters. The SDK preserves the API value. To display it in km², divide by 1,000,000 and keep missing values separate from zero.
+
+```js
+import { profile } from "@queria-io/client/profile";
+
+const api = profile({ key: "qa_YOUR_KEY" });
+const { indicators } = await api.area("13101");
+const squareMeters = indicators.area.value;
+if (squareMeters !== null) console.log(squareMeters / 1_000_000, "km²");
+```
+
+| Profile field | Unit |
+| --- | --- |
+| `indicators.area.value` | m² |
+| `indicators.nearestStationDistance?.value` | m |
+| `indicators.residentialPriceMedian?.value`, `indicators.commercialPriceMedian?.value` | yen/m² |
+| `elevation.value?.elevation` | m |
+| `depthMin` and `depthMax` on each inundation layer's value and on each entry in `inundation.flood.value?.rivers` | m |
+
+Station distance and median land prices are available only for small areas. Population density remains in people per km².
+
 ### Location API fields
 
 Pass only the parameters defined for each endpoint. Unknown query parameters and JSON keys, including keys inside array items, cause a 400 `invalid_request` error.

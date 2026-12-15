@@ -18,10 +18,22 @@
   const map = new Map("map", { key, center: [139.767, 35.681], zoom: 15 });
   const pin = new Marker({ position: [139.767, 35.681] }).addTo(map);
 
+  const format = (name, value) => {
+    if (name === "area") return `${value / 1_000_000} km²`;
+    if (name === "census_population_density") return `${value} people/km²`;
+    if (name === "nearest_station_distance") return `${value} m`;
+    if (name === "residential_price_median" || name === "commercial_price_median") return `${value} yen/m²`;
+    if (name === "elevation") return `${value.elevation} m`;
+    if (typeof value !== "object") return value;
+    // Include the units on each river's depth bounds as well.
+    return JSON.stringify(value, (key, n) =>
+      (key === "depth_min" || key === "depth_max") && n != null ? `${n} m` : n);
+  };
+
   // Each value comes as { value, as_of }, sometimes nested by kind (inundation.flood); show the ones that have a value
   const rows = (obj, prefix = "") => Object.entries(obj).flatMap(([k, v]) =>
     v && typeof v === "object" && "value" in v
-      ? v.value === null ? [] : [[prefix + k, typeof v.value === "object" ? JSON.stringify(v.value) : v.value, v.as_of ?? ""]]
+      ? v.value === null ? [] : [[prefix + k, format(k, v.value), v.as_of ?? ""]]
       : v && typeof v === "object" && !Array.isArray(v) ? rows(v, `${prefix}${k}.`) : []);
   const table = (id, obj) => $(id).replaceChildren(...rows(obj).map((r) => {
     const tr = el("tr");

@@ -56,3 +56,51 @@ describe("profile points", () => {
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ points: [point] });
   });
 });
+
+describe("profile units", () => {
+  it("reads elevation and depth bounds in meters, including each river", async () => {
+    const flood = {
+      depth_min: 3, depth_max: 5,
+      rivers: [{ river_name: "荒川", depth_min: 0.5, depth_max: 3 }],
+    };
+    const body = {
+      ...basic,
+      elevation: { ...missing, value: { elevation: -1.61 } },
+      inundation: { flood: { ...missing, value: flood } },
+    };
+    const api = profile({ fetch: ok(body) });
+    const result = await api.point(point);
+    expect(result.elevation.value?.elevation).toBe(-1.61);
+    const depth = result.inundation.flood.value;
+    expect(depth?.depthMin).toBe(3);
+    expect(depth?.depthMax).toBe(5);
+    expect(depth?.rivers?.[0]).toEqual({ riverName: "荒川", depthMin: 0.5, depthMax: 3 });
+  });
+
+  it("preserves square meters, station distance and prices for a small area", async () => {
+    const indicators = {
+      area: { value: 595_000 },
+      nearest_station_distance: { value: 3317, percentile: { national: 80.5 } },
+      residential_price_median: { value: 22600 },
+      commercial_price_median: { value: 87800 },
+    };
+    const { indicators: result } = await profile({ fetch: ok({ indicators }) }).area("131010010");
+    expectTypeOf(result.area.value).toEqualTypeOf<number | null>();
+    expectTypeOf(result.nearestStationDistance?.value).toEqualTypeOf<number | null | undefined>();
+    expect(result.area.value).toBe(595_000);
+    expect(result.nearestStationDistance?.value).toBe(3317);
+    expect(result.nearestStationDistance?.percentile?.national).toBe(80.5);
+    expect(result.residentialPriceMedian?.value).toBe(22600);
+    expect(result.commercialPriceMedian?.value).toBe(87800);
+  });
+
+  it("keeps zero and missing areas distinct in a municipality batch", async () => {
+    const results = [283_720_000, 0, null].map((value) => ({ indicators: { area: { value } } }));
+    const batch = await profile({ fetch: ok({ results }) }).areasBatch(["13101", "13102", "13103"]);
+    expect(batch.results.map((r) => {
+      if ("error" in r) throw new Error(r.error.message);
+      expect(r.indicators.nearestStationDistance).toBeUndefined();
+      return r.indicators.area.value;
+    })).toEqual([283_720_000, 0, null]);
+  });
+});

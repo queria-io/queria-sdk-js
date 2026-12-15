@@ -12,8 +12,8 @@ export type PointQuery = Point & PointOptions;
 export type Percentile = { national: number | null; prefecture: number | null; city: number | null };
 
 /** An indicator with the period it is of and the table it is from */
-export type Indicator = {
-  value: unknown;
+export type Indicator<T = unknown> = {
+  value: T;
   asOf: string | null;
   /** `<dataset>.<schema>.<table>` */
   source: string;
@@ -24,6 +24,17 @@ export type Indicator = {
 /** Indicators by name, in camelCase (`censusPopulation`); cities and small areas have different ones */
 export type Indicators = { [name: string]: Indicator };
 
+export type AreaIndicators = Indicators & {
+  /** Municipality or small area in square meters */
+  area: Indicator<number | null>;
+  /** Small areas only, in meters */
+  nearestStationDistance?: Indicator<number | null>;
+  /** Small areas only, in yen per square meter */
+  residentialPriceMedian?: Indicator<number | null>;
+  /** Small areas only, in yen per square meter */
+  commercialPriceMedian?: Indicator<number | null>;
+};
+
 export type Area = {
   area: {
     code: string;
@@ -33,7 +44,7 @@ export type Area = {
     prefectureCode: string;
     parentCode: string | null;
   };
-  indicators: Indicators;
+  indicators: AreaIndicators;
   source: Source;
 };
 
@@ -60,7 +71,8 @@ export type Failure = { code: string; error: { code: string; message: string } }
  */
 export type Item<T> = { value: T; covered: boolean | null; asOf: string | null; source: string };
 
-type Depth = { depthLabel: string | null; depthMinM: number | null; depthMaxM: number | null };
+/** Inundation depth bounds in meters, including per-river values */
+type Depth = { depthLabel: string | null; depthMin: number | null; depthMax: number | null };
 /** The deepest zone. For `flood`, also the depth by river */
 type Inundation = Depth & { rivers?: (Depth & { riverName: string | null })[] };
 
@@ -80,7 +92,8 @@ export type PointProfile = {
   };
   landslide?: Item<{ phenomenon: string | null; zoneType: string | null; isDesignated: boolean | null; zoneName: string | null }[] | null>;
   liquefaction?: Item<{ meshCode: string | null; landform: string | null; liquefactionLevel: number | null; liquefactionNote: string | null } | null>;
-  elevation: Item<{ elevationM: number } | null>;
+  /** Elevation in meters */
+  elevation: Item<{ elevation: number } | null>;
   source: Source;
 };
 
