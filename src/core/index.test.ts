@@ -13,9 +13,9 @@ describe("params", () => {
 
 describe("toCamel", () => {
   it("renames keys at every depth and keeps values", () => {
-    expect(toCamel({ next_page_token: null, places: [{ place_id: "x", type_label: "a_b" }] })).toEqual({
-      nextPageToken: null,
-      places: [{ placeId: "x", typeLabel: "a_b" }],
+    expect(toCamel({ next_cursor: null, results: [{ place_id: "x", type_label: "a_b" }] })).toEqual({
+      nextCursor: null,
+      results: [{ placeId: "x", typeLabel: "a_b" }],
     });
   });
 });

@@ -78,8 +78,8 @@ export const companyFields = async (
 };
 
 export const companySuggestions = async (o: Required<AutofillOptions>, q: string, signal: AbortSignal): Promise<Suggestion[]> => {
-  const { candidates } = await getJson<{ candidates: Company[] }>(o.fetch, url(o, o.companyApi, "/v1/autocomplete", { name: q, limit: o.limit }), signal);
-  return candidates.map((c) => ({
+  const { results } = await getJson<{ results: Company[] }>(o.fetch, url(o, o.companyApi, "/v1/autocomplete", { name: q, limit: o.limit }), signal);
+  return results.map((c) => ({
     label: c.name,
     detail: [c.prefecture, c.city].map((s) => s ?? "").join(""),
     fill: (s) => companyFields(o, c, s),

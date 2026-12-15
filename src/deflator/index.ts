@@ -1,5 +1,5 @@
 // Amounts converted between periods with price indices: https://deflator.queria.io
-import { caller, type Options, QueriaError, segment, type Source } from "../core/index.js";
+import { caller, type Options, QueriaError, type Source } from "../core/index.js";
 
 export type { Source };
 

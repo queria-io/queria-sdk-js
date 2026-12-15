@@ -90,7 +90,8 @@ export type GeocodeResult = {
   coordinatesEstimated: boolean;
   localGovernmentCode: string | null;
   ambiguous: boolean;
-  candidates: number;
+  /** Number of matches, including those beyond the requested limit */
+  "candidates": number;
   /** With `include: ["match"]` */
   score?: number;
   structuredAddress?: StructuredAddress;
@@ -105,7 +106,11 @@ export type ForwardItem = { address: string; results: GeocodeResult[] };
 export type ForwardResponse = ForwardItem & { source: Source };
 export type ForwardBatchResponse = { results: ForwardItem[]; source: Source };
 
-type Area = { prefectureCode?: string; cityCode?: string };
+type Area = {
+  prefectureCode?: string;
+  /** A 5-digit city code or a 6-digit code with its check digit. Takes precedence over prefectureCode */
+  localGovernmentCode?: string;
+};
 type ForwardOptions = Area & { limit?: number; include?: readonly Include[] };
 
 export type ForwardQuery = ForwardOptions & { address: string };
@@ -128,7 +133,8 @@ export type ReverseResult = {
     matchLevel: Level | null;
     latitude: number;
     longitude: number;
-    distanceM: number;
+    /** Distance in meters from the query point */
+    distance: number;
     streetAddressId: string;
   } | null;
   codes?: { prefectureCode: string | null; cityCode: string | null; mesh1km: string; mesh500m: string; mesh250m: string };

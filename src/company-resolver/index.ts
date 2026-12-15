@@ -28,12 +28,12 @@ export type Answer = {
   status: "matched" | "ambiguous" | "candidates" | "not_found";
   /** Companies with the same name and legal form, or null when they were not counted */
   sameNameCount: number | null;
-  candidates: Candidate[];
+  results: Candidate[];
 };
 
 export type ForwardQuery = { name: string; address?: string; limit?: number };
 export type ForwardResponse = Answer & { source: Source };
-export type ForwardBatchResponse = { results: (Answer & { input: { name: string; address: string | null } })[]; source: Source };
+export type ForwardBatchResponse = { results: ForwardResponse[]; source: Source };
 
 export type Suggestion = {
   legalEntityNumber: string;
@@ -124,7 +124,7 @@ export const companyResolver = (options: Options = {}) => {
   return {
     /** Companies whose name starts with the input */
     autocomplete: (q: { name: string; limit?: number }, init?: RequestInit) =>
-      call.get<{ candidates: Suggestion[]; source: Source }>("/v1/autocomplete", q, init),
+      call.get<{ results: Suggestion[]; source: Source }>("/v1/autocomplete", q, init),
     /** A name and address to candidate legal entity numbers */
     forward: (q: ForwardQuery, init?: RequestInit) => call.get<ForwardResponse>("/v1/forward", q, init),
     /** Up to 20 names in one call */
