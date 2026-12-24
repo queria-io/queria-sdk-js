@@ -3,7 +3,7 @@
 <title>Queria Geocoder: address to point and back</title>
 <link rel="stylesheet" href="../style.css">
 <aside>
-  <label>Address <input id="address" value="東京都千代田区丸の内1-9-1"></label>
+  <label>Address <input id="address" autocomplete="off" value="東京都千代田区丸の内1-9-1"></label>
   <ol id="suggest"></ol>
   <p class="muted">Suggestions come from /v1/autocomplete as you type. Enter runs /v1/forward. Click the map for /v1/reverse.</p>
   <pre id="result"></pre>
@@ -34,7 +34,7 @@
   });
   const reverse = guard(async ({ lngLat }) => {
     pin.setPosition([lngLat.lng, lngLat.lat]);
-    const reply = await call(API, "/v1/reverse", { latitude: lngLat.lat, longitude: lngLat.lng, include: "codes" });
+    const reply = await call(API, "/v1/reverse", { latitude: lngLat.lat, longitude: lngLat.lng, include: "codes,address" });
     $("result").textContent = JSON.stringify(reply, null, 2);
   });
 

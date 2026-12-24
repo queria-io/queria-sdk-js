@@ -32,7 +32,7 @@
   const saturation = guard(async () => {
     const bbox = map.maplibre.getBounds().toArray().flat().join(",");
     const { meshes } = await call(API, "/v1/saturation", {
-      bbox, industry: $("industry").value, catchment_m: $("catchment").value, limit: 500,
+      bbox, industry: $("industry").value, catchment_radius: $("catchment").value, limit: 500,
     });
     drawn?.remove();
     drawn = await map.addGeoJSON({

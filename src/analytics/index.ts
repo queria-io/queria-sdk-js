@@ -53,14 +53,14 @@ export type MeshStat = {
 
 export type Stats = { census?: Census; facilities?: Facilities; meshes?: MeshStat[] };
 
-export type AreaStats = Feature<MultiPolygon, { center?: Point; radius?: number; cityCode?: string; stats: Stats }> & { source: Source };
+export type AreaStats = Feature<MultiPolygon, { center?: Point; radius?: number; localGovernmentCode?: string; stats: Stats }> & { source: Source };
 
 export type StatsQuery = Point & { radius: number; stats?: readonly Stat[] };
 
 type Polygon = { type: "Polygon"; coordinates: Position[][] };
 export type Geometry = Polygon | MultiPolygon;
-/** A polygon, a circle or a city. An isochrone of routes can be passed as `area` */
-export type Area = { area: Geometry | { type: "Feature"; geometry: Geometry } } | { center: Point; radius: number } | { cityCode: string };
+/** A polygon, a circle or a municipality identified by a 5- or 6-digit code. An isochrone of routes can be passed as `area` */
+export type Area = { area: Geometry | { type: "Feature"; geometry: Geometry } } | { center: Point; radius: number } | { localGovernmentCode: string };
 
 export type StatsPoint = Point & { id?: string };
 
@@ -115,7 +115,7 @@ type Ranking = {
   /** Industry codes joined by commas make one competitor: 2-digit (middle) or 4-digit (detail) codes of the Japan Standard Industrial Classification, up to 10 */
   industry: readonly string[];
   /** Metres from a mesh centre that customers come from, 250 to 3,000; 1,000 by default */
-  catchmentM?: number;
+  catchmentRadius?: number;
   demand?: Demand;
   /** Meshes with less demand are left out; 500 by default */
   minDemand?: number;
@@ -132,7 +132,7 @@ export type SaturationMesh = Values & { rank: number; meshCode: string; latitude
 type Basis = {
   industries: { code: string; name: string }[];
   demand: Demand;
-  catchmentM: number;
+  catchmentRadius: number;
   minDemand: number;
   national: { demand: number; stores: number; perStore: number | null };
   source: Source;
@@ -142,7 +142,7 @@ type Basis = {
 export type Saturation = Basis & {
   center?: Point;
   radius?: number;
-  cityCode?: string;
+  localGovernmentCode?: string;
   bbox?: [number, number, number, number];
   /** Meshes with `minDemand` or more; `meshes` has the first `limit` */
   total: number;

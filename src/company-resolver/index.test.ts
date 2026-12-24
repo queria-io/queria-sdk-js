@@ -1,5 +1,29 @@
-import { describe, expect, it, vi } from "vitest";
-import { companyResolver } from "./index.js";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { companyResolver, type ForwardResponse } from "./index.js";
+
+describe("company-resolver", () => {
+  it("returns a forward response for each batch query", async () => {
+    const source = { dataset: "companies", version: "1", attribution: "test" };
+    const answer = { status: "candidates", same_name_count: null, results: [{ legal_entity_number: "1000000000001" }], source };
+    const f = vi.fn(async (url: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json(String(url).endsWith("/forward/batch") ? { results: [answer], source } : answer),
+    );
+    const api = companyResolver({ fetch: f });
+    const query = { name: "A", address: "B", limit: 1 };
+    const single = await api.forward(query);
+    const batch = await api.forwardBatch({ queries: [query] });
+    expect(f.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ queries: [query] }));
+    expectTypeOf(batch.results).toEqualTypeOf<ForwardResponse[]>();
+    expect(batch.results).toEqual([single]);
+    expect(single.status).toBe("candidates");
+    expect(single.results[0]?.legalEntityNumber).toBe("1000000000001");
+  });
+
+  it("reads autocomplete suggestions from results", async () => {
+    const api = companyResolver({ fetch: async () => Response.json({ results: [{ name: "A" }] }) });
+    expect((await api.autocomplete({ name: "A" })).results[0]?.name).toBe("A");
+  });
+});
 
 describe("company-resolver jobs", () => {
   it("posts the CSV as it is and reads the result as text", async () => {

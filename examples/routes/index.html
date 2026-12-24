@@ -36,8 +36,8 @@
     if (n !== latest) return result?.remove();
     drawn = result;
     if (result?.route) {
-      const { minutes, distance_m } = result.route.properties;
-      $("summary").textContent = `${Math.round(minutes)} min, ${(distance_m / 1000).toFixed(1)} km`;
+      const { minutes, distance } = result.route.properties;
+      $("summary").textContent = `${Math.round(minutes)} min, ${(distance / 1000).toFixed(1)} km`;
     }
   });
 

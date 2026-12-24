@@ -81,7 +81,6 @@ export type Evidence = {
 
 export type GeocodeResult = {
   fullAddress: string;
-  fullAddressEn: string | null;
   unmatchedAddress: string[] | null;
   latitude: number | null;
   longitude: number | null;
@@ -90,7 +89,8 @@ export type GeocodeResult = {
   coordinatesEstimated: boolean;
   localGovernmentCode: string | null;
   ambiguous: boolean;
-  candidates: number;
+  /** Number of matches, including those beyond the requested limit */
+  "candidates": number;
   /** With `include: ["match"]` */
   score?: number;
   structuredAddress?: StructuredAddress;
@@ -105,14 +105,21 @@ export type ForwardItem = { address: string; results: GeocodeResult[] };
 export type ForwardResponse = ForwardItem & { source: Source };
 export type ForwardBatchResponse = { results: ForwardItem[]; source: Source };
 
-type Area = { prefectureCode?: string; cityCode?: string };
-type ForwardOptions = Area & { limit?: number; include?: readonly Include[] };
+type Area = {
+  prefectureCode?: string;
+  /** A 5-digit city code or a 6-digit code with its check digit. Takes precedence over prefectureCode */
+  localGovernmentCode?: string;
+};
+/** `en` returns `fullAddress` in romaji, or in Japanese when a part has no romaji. Other fields do not change. The default is `ja` */
+export type Language = "ja" | "en";
+
+type ForwardOptions = Area & { limit?: number; language?: Language; include?: readonly Include[] };
 
 export type ForwardQuery = ForwardOptions & { address: string };
 /** Up to 25 addresses */
 export type ForwardBatchBody = ForwardOptions & { addresses: readonly string[] };
 
-export type ReverseQuery = { latitude: number; longitude: number; include?: readonly ("address" | "codes" | "parcel")[] };
+export type ReverseQuery = { latitude: number; longitude: number; language?: Language; include?: readonly ("address" | "codes" | "parcel")[] };
 
 export type ReverseResult = {
   latitude: number;
@@ -124,11 +131,11 @@ export type ReverseResult = {
   /** With `include: ["address"]`: the nearest address point; null when the point is in no city */
   address?: {
     fullAddress: string;
-    fullAddressEn: string | null;
     matchLevel: Level | null;
     latitude: number;
     longitude: number;
-    distanceM: number;
+    /** Distance in meters from the query point */
+    distance: number;
     streetAddressId: string;
   } | null;
   codes?: { prefectureCode: string | null; cityCode: string | null; mesh1km: string; mesh500m: string; mesh250m: string };

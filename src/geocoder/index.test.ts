@@ -1,18 +1,44 @@
 import { describe, expect, it, vi } from "vitest";
 import { geocoder } from "./index.js";
 
-const ok = (body: unknown) => vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body)));
+const ok = (body: unknown) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body)));
 
 describe("geocoder", () => {
   it("writes include as one comma-separated parameter", async () => {
     const f = ok({ address: "a", results: [], source: {} });
-    await geocoder({ fetch: f as unknown as typeof fetch }).forward({ address: "a", prefectureCode: "13", include: ["ids", "codes"] });
+    await geocoder({ fetch: f }).forward({ address: "a", prefectureCode: "13", include: ["ids", "codes"] });
     expect(Object.fromEntries(new URL(String(f.mock.calls[0]?.[0])).searchParams)).toEqual({ address: "a", prefecture_code: "13", include: "ids,codes" });
   });
 
-  it("reads codes with the numbers of mesh_1km in camelCase", async () => {
-    const f = ok({ codes: { prefecture_code: "13", mesh_1km: "53394611" } });
-    const { codes } = await geocoder({ fetch: f as unknown as typeof fetch }).reverse({ latitude: 35.68, longitude: 139.76, include: ["codes"] });
+  it("filters by a six-digit code and keeps the five-digit city code in results", async () => {
+    const f = ok({ results: [{ codes: { city_code: "13101" }, "candidates": 2 }] });
+    const { results } = await geocoder({ fetch: f }).forward({ address: "霞が関", localGovernmentCode: "131016", include: ["codes"] });
+    expect(Object.fromEntries(new URL(String(f.mock.calls[0][0])).searchParams)).toEqual({
+      address: "霞が関", local_government_code: "131016", include: "codes",
+    });
+    expect(results[0].codes?.cityCode).toBe("13101");
+    expect(results[0].candidates).toBe(2);
+  });
+
+  it("posts the same municipality filter for all addresses", async () => {
+    const f = ok({ results: [] });
+    const addresses = ["霞が関", "丸の内"];
+    await geocoder({ fetch: f }).forwardBatch({ addresses, localGovernmentCode: "13101", include: ["codes", "ids"] });
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ addresses, local_government_code: "13101", include: "codes,ids" });
+  });
+
+  it("sends the language of the address", async () => {
+    const f = ok({ address: "a", results: [{ full_address: "1-3 Kioicho, Chiyoda-ku, Tokyo" }] });
+    const { results } = await geocoder({ fetch: f }).forward({ address: "東京都千代田区紀尾井町1-3", language: "en" });
+    expect(new URL(String(f.mock.calls[0]?.[0])).searchParams.get("language")).toBe("en");
+    expect(results[0]?.fullAddress).toBe("1-3 Kioicho, Chiyoda-ku, Tokyo");
+  });
+
+  it("reads the nearest address distance and codes in camelCase", async () => {
+    const f = ok({ address: { distance: 14 }, codes: { prefecture_code: "13", city_code: "13101", mesh_1km: "53394611" } });
+    const { address, codes } = await geocoder({ fetch: f }).reverse({ latitude: 35.68, longitude: 139.76, include: ["address", "codes"] });
+    expect(address?.distance).toBe(14);
+    expect(codes?.cityCode).toBe("13101");
     expect(codes?.mesh1km).toBe("53394611");
   });
 });

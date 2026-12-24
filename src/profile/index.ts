@@ -5,11 +5,15 @@ export type { Source };
 
 export type Point = { latitude: number; longitude: number };
 
+export type PointInclude = "pluvial_flood" | "storm_surge" | "tsunami" | "landslide" | "liquefaction";
+export type PointOptions = { include?: readonly PointInclude[] };
+export type PointQuery = Point & PointOptions;
+
 export type Percentile = { national: number | null; prefecture: number | null; city: number | null };
 
 /** An indicator with the period it is of and the table it is from */
-export type Indicator = {
-  value: unknown;
+export type Indicator<T = unknown> = {
+  value: T;
   asOf: string | null;
   /** `<dataset>.<schema>.<table>` */
   source: string;
@@ -20,6 +24,17 @@ export type Indicator = {
 /** Indicators by name, in camelCase (`censusPopulation`); cities and small areas have different ones */
 export type Indicators = { [name: string]: Indicator };
 
+export type AreaIndicators = Indicators & {
+  /** Municipality or small area in square meters */
+  area: Indicator<number | null>;
+  /** Small areas only, in meters */
+  nearestStationDistance?: Indicator<number | null>;
+  /** Small areas only, in yen per square meter */
+  residentialPriceMedian?: Indicator<number | null>;
+  /** Small areas only, in yen per square meter */
+  commercialPriceMedian?: Indicator<number | null>;
+};
+
 export type Area = {
   area: {
     code: string;
@@ -29,7 +44,7 @@ export type Area = {
     prefectureCode: string;
     parentCode: string | null;
   };
-  indicators: Indicators;
+  indicators: AreaIndicators;
   source: Source;
 };
 
@@ -56,7 +71,8 @@ export type Failure = { code: string; error: { code: string; message: string } }
  */
 export type Item<T> = { value: T; covered: boolean | null; asOf: string | null; source: string };
 
-type Depth = { depthLabel: string | null; depthMinM: number | null; depthMaxM: number | null };
+/** Inundation depth bounds in meters, including per-river values */
+type Depth = { depthLabel: string | null; depthMin: number | null; depthMax: number | null };
 /** The deepest zone. For `flood`, also the depth by river */
 type Inundation = Depth & { rivers?: (Depth & { riverName: string | null })[] };
 
@@ -68,10 +84,16 @@ export type PointProfile = {
     floorAreaRatio: number | null;
     buildingCoverageRatio: number | null;
   } | null>;
-  inundation: { flood: Item<Inundation | null>; pluvialFlood: Item<Inundation | null>; stormSurge: Item<Inundation | null>; tsunami: Item<Inundation | null> };
-  landslide: Item<{ phenomenon: string | null; zoneType: string | null; isDesignated: boolean | null; zoneName: string | null }[]>;
-  liquefaction: Item<{ meshCode: string | null; landform: string | null; liquefactionLevel: number | null; liquefactionNote: string | null } | null>;
-  elevation: Item<{ elevationM: number } | null>;
+  inundation: {
+    flood: Item<Inundation | null>;
+    pluvialFlood?: Item<Inundation | null>;
+    stormSurge?: Item<Inundation | null>;
+    tsunami?: Item<Inundation | null>;
+  };
+  landslide?: Item<{ phenomenon: string | null; zoneType: string | null; isDesignated: boolean | null; zoneName: string | null }[] | null>;
+  liquefaction?: Item<{ meshCode: string | null; landform: string | null; liquefactionLevel: number | null; liquefactionNote: string | null } | null>;
+  /** Elevation in meters */
+  elevation: Item<{ elevation: number } | null>;
   source: Source;
 };
 
@@ -141,14 +163,20 @@ export type FinancialsQuery = {
 
 export class ProfileError extends QueriaError {}
 
+const coordinates = ({ latitude, longitude }: Point) => ({ latitude, longitude });
+const groups = (include?: readonly PointInclude[]) => include?.length ? include.join(",") : undefined;
+
 export const profile = (options: Options = {}) => {
   const call = caller("https://profile.queria.io", ProfileError, options);
   return {
-    /** Zoning, hazards, land price and the area of a point */
-    point: (q: Point, init?: RequestInit) => call.get<PointProfile>("/v1/points", q, init),
-    /** Up to 20 points, in the same order */
-    pointsBatch: (points: readonly Point[], init?: RequestInit) =>
-      call.post<{ results: (PointProfile | PointFailure)[] }>("/v1/points/batch", { points }, {}, init),
+    /** Zoning, flood and elevation, plus any hazards selected with `include` */
+    point: (q: PointQuery, init?: RequestInit) =>
+      call.get<PointProfile>("/v1/points", { ...coordinates(q), include: groups(q.include) }, init),
+    /** Up to 50 points in input order. The same hazard groups apply to every point. */
+    pointsBatch: (points: readonly Point[], { include, ...init }: PointOptions & RequestInit = {}) =>
+      call.post<{ results: (PointProfile | PointFailure)[] }>(
+        "/v1/points/batch", { points: points.map(coordinates), include: groups(include) }, {}, init,
+      ),
     /** Indicators of an area by its code: a city (5 or 6 digits) or a small area (9 or 11 digits) */
     area: (code: string, init?: RequestInit) => call.get<Area>(`/v1/areas/${segment(code)}`, {}, init),
     /** Up to 100 areas, in the same order; a code with no area gives a `Failure` */

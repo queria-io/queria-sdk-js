@@ -4,20 +4,20 @@
 <link rel="stylesheet" href="../style.css">
 <aside>
   <label>Company name <input id="name" value="トヨタ自動車" autocomplete="off"></label>
-  <label>Address (optional) <input id="address" placeholder="愛知県豊田市"></label>
+  <label>Address (optional) <input id="address" autocomplete="off" placeholder="愛知県豊田市"></label>
   <p class="muted">/v1/autocomplete suggests companies as you type. /v1/forward resolves the name and address to legal entity numbers. Click a candidate for /v1/reverse.</p>
   <p id="error" class="error"></p>
 </aside>
 <main style="padding: 1rem">
   <p id="status"></p>
-  <ol id="candidates"></ol>
+  <ol id="results"></ol>
   <pre id="detail"></pre>
 </main>
 <script type="module">
   import { $, call, el, guard } from "../_call.js";
 
   const API = "https://company-resolver.queria.io";
-  const list = (candidates) => $("candidates").replaceChildren(...candidates.map((c) =>
+  const list = (results) => $("results").replaceChildren(...results.map((c) =>
     el("li", `${c.name} ${c.prefecture ?? ""}${c.city ?? ""} (${c.legal_entity_number})`, {
       onclick: guard(async () => {
         const company = await call(API, "/v1/reverse", { legal_entity_number: c.legal_entity_number });
@@ -28,12 +28,12 @@
   const resolve = guard(async () => {
     const reply = await call(API, "/v1/forward", { name: $("name").value, address: $("address").value, limit: 5 });
     $("status").textContent = `status: ${reply.status}`;
-    list(reply.candidates);
+    list(reply.results);
   });
   const suggest = guard(async () => {
     const reply = await call(API, "/v1/autocomplete", { name: $("name").value, limit: 8 });
     $("status").textContent = "suggestions";
-    list(reply.candidates);
+    list(reply.results);
   });
 
   $("name").oninput = suggest;

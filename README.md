@@ -24,8 +24,12 @@ Each API has its own entry point. Each function calls one endpoint: it takes the
 import { places } from "@queria-io/client/places";
 
 const api = places({ key: "qa_YOUR_KEY" });
-const { places: suggestions } = await api.autocomplete({ q: "すたば", latitude: 35.6812, longitude: 139.7671 });
-const { place } = await api.place(suggestions[0].placeId);
+const language = "en";
+const { results } = await api.autocomplete({ q: "すたば", latitude: 35.6812, longitude: 139.7671, language });
+if (results.length) {
+  const { place } = await api.place(results[0].placeId, { language, include: ["contact", "industry"] });
+  console.log(place.name, place.phone, place.brand);
+}
 ```
 
 - `key`: a browser key (`qa_`, with the page's origin registered) is sent as `?key=`. Any other key is sent as `Authorization: Bearer`; keep it on a server.
@@ -36,6 +40,69 @@ const { place } = await api.place(suggestions[0].placeId);
 - `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
 - `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text.
 
+### Request additional fields
+
+Pass an array in `include`. The SDK joins the names with commas. Omitting `include` or passing an empty array returns the default fields.
+
+For Places, `place` and `batch` return basic details such as the name, address and coordinates. Both accept the same groups in the URL query. Unrequested fields are absent. A requested field with no data is `null`, including lists such as `photos`.
+
+| Group | Fields on `place` |
+| --- | --- |
+| `contact` | `phone`, `websites`, `openingHours` |
+| `industry` | `brand`, `industryCode`, `industryDetailCode`, `industryDetailName` |
+| `lines` | `lines` |
+| `photos` | `photos` |
+| `wikidata` | `wikidataId` |
+
+For Profile, `point` and `pointsBatch` return `useDistrict`, `inundation.flood` and `elevation` by default. Add `pluvial_flood`, `storm_surge` or `tsunami` under `inundation`, or `landslide` and `liquefaction` at the top level. An unrequested layer is absent. A requested layer with no data has `value: null` and retains its coverage information.
+
+```js
+import { profile } from "@queria-io/client/profile";
+
+const api = profile({ key: "qa_YOUR_KEY" });
+const point = { latitude: 35.6812, longitude: 139.7671 };
+const single = await api.point({ ...point, include: ["pluvial_flood", "storm_surge"] });
+console.log(single.inundation.pluvialFlood?.value);
+
+// Up to 50 points share one top-level include in the JSON body.
+const { results } = await api.pointsBatch([point], { include: ["landslide", "liquefaction"] });
+for (const result of results) {
+  if (!("error" in result)) console.log(result.landslide?.value);
+}
+```
+
+### Profile units
+
+`area` and `areasBatch` return the area of a municipality or small area in square meters. The SDK preserves the API value. To display it in km², divide by 1,000,000 and keep missing values separate from zero.
+
+```js
+import { profile } from "@queria-io/client/profile";
+
+const api = profile({ key: "qa_YOUR_KEY" });
+const { indicators } = await api.area("13101");
+const squareMeters = indicators.area.value;
+if (squareMeters !== null) console.log(squareMeters / 1_000_000, "km²");
+```
+
+| Profile field | Unit |
+| --- | --- |
+| `indicators.area.value` | m² |
+| `indicators.nearestStationDistance?.value` | m |
+| `indicators.residentialPriceMedian?.value`, `indicators.commercialPriceMedian?.value` | yen/m² |
+| `elevation.value?.elevation` | m |
+| `depthMin` and `depthMax` on each inundation layer's value and on each entry in `inundation.flood.value?.rivers` | m |
+
+Station distance and median land prices are available only for small areas. Population density remains in people per km².
+
+### Location API fields
+
+Pass only the parameters defined for each endpoint. Unknown query parameters and JSON keys, including keys inside array items, cause a 400 `invalid_request` error.
+
+- Places returns lists in `results`. Each successful batch item contains `place` and `source`. Pass `language` on each request for names in another language. The default is `ja`, regardless of `Accept-Language`.
+- Company Resolver returns `results` from `autocomplete` and `forward`. Each `forwardBatch` item has the same shape as a single `forward` response. Read `batch.results[i].results` for the matches and `batch.results[i].source.version` for the index version. The status can still be `"candidates"`. Only CSV responses include the `X-Data-Version` header.
+- Geocoder (`forward`, `forwardBatch`) and Analytics (`statsPost`, `saturationPost`) accept `localGovernmentCode` as a string of five digits (`"13101"`) or six digits including the check digit (`"131016"`). Geocoder returns the five-digit `codes.cityCode` when you request codes. Analytics echoes the input in `properties.localGovernmentCode` for stats and `localGovernmentCode` for saturation.
+- Distances are in meters. Read `distance` on nearby places, on the nearest geocoder address, in route properties and legs, and on the travel time matrix. Routes also reports `snapDistance` on snapped points and `properties.spacing` on isochrones. Analytics uses `catchmentRadius` for saturation.
+
 [examples/](examples/) has one plain HTML page per API to copy from.
 
 ## Company and address fields of a form
@@ -45,7 +112,7 @@ const { place } = await api.place(suggestions[0].placeId);
 The APIs take a Queria API key. Create one at [queria.io/settings/developer-keys](https://queria.io/settings/developer-keys), register the page's origin (such as `https://example.com`) on it, and pass it as `key` in the script's URL.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@queria-io/client@0.3/dist/autofill/define.js?key=qa_YOUR_KEY"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@queria-io/client@0.7/dist/autofill/define.js?key=qa_YOUR_KEY"></script>
 
 <form>
   <input name="company" class="queria-company">
