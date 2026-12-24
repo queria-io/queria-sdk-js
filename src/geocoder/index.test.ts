@@ -27,6 +27,13 @@ describe("geocoder", () => {
     expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ addresses, local_government_code: "13101", include: "codes,ids" });
   });
 
+  it("sends the language of the address", async () => {
+    const f = ok({ address: "a", results: [{ full_address: "1-3 Kioicho, Chiyoda-ku, Tokyo" }] });
+    const { results } = await geocoder({ fetch: f }).forward({ address: "東京都千代田区紀尾井町1-3", language: "en" });
+    expect(new URL(String(f.mock.calls[0]?.[0])).searchParams.get("language")).toBe("en");
+    expect(results[0]?.fullAddress).toBe("1-3 Kioicho, Chiyoda-ku, Tokyo");
+  });
+
   it("reads the nearest address distance and codes in camelCase", async () => {
     const f = ok({ address: { distance: 14 }, codes: { prefecture_code: "13", city_code: "13101", mesh_1km: "53394611" } });
     const { address, codes } = await geocoder({ fetch: f }).reverse({ latitude: 35.68, longitude: 139.76, include: ["address", "codes"] });
