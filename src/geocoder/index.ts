@@ -192,7 +192,7 @@ export type CodeResponse = {
   source: Source;
 };
 
-/** Values to add up by city, by the city codes of any year since 1970-04 (1 to 10,000 rows) */
+/** Values to add up by city, by the city codes of any year since 1970-04 (1 to 10,000 rows). The names in `values` are returned as given */
 export type RegroupBody = { rows: readonly { code: string; values: Readonly<Record<string, number | null>> }[] };
 export type RegroupResponse = {
   /** The totals for the current cities, in code order */
@@ -220,6 +220,6 @@ export const geocoder = (options: Options = {}) => {
     /** A code of a system (city, town, ...) and what it names */
     code: (system: System, code: string, init?: RequestInit) => call.get<CodeResponse>(`/v1/codes/${segment(system)}/${segment(code)}`, {}, init),
     /** Values by city code as totals by current city, for statistics from before mergers */
-    regroup: (body: RegroupBody, init?: RequestInit) => call.post<RegroupResponse>("/v1/codes/city/current", body, {}, init),
+    regroup: (body: RegroupBody, init?: RequestInit) => call.post<RegroupResponse>("/v1/codes/city/current", body, {}, init, "values"),
   };
 };

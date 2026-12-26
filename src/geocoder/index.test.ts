@@ -34,6 +34,17 @@ describe("geocoder", () => {
     expect(results[0]?.fullAddress).toBe("1-3 Kioicho, Chiyoda-ku, Tokyo");
   });
 
+  it("sends and returns the names of regrouped values unchanged", async () => {
+    const values = { population_2015: 1, population2015: 2, totalYen: 3 };
+    const f = vi.fn<typeof fetch>(async (_url, init) => {
+      const { rows } = JSON.parse(String(init?.body));
+      return Response.json({ rows: [{ local_government_code: "13101", name: "千代田区", values: rows[0].values, from: ["13101"] }], unallocated: [], source: {} });
+    });
+    const { rows } = await geocoder({ fetch: f }).regroup({ rows: [{ code: "13101", values }] });
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ rows: [{ code: "13101", values }] });
+    expect(rows).toEqual([{ localGovernmentCode: "13101", name: "千代田区", values, from: ["13101"] }]);
+  });
+
   it("reads the nearest address distance and codes in camelCase", async () => {
     const f = ok({ address: { distance: 14 }, codes: { prefecture_code: "13", city_code: "13101", mesh_1km: "53394611" } });
     const { address, codes } = await geocoder({ fetch: f }).reverse({ latitude: 35.68, longitude: 139.76, include: ["address", "codes"] });
