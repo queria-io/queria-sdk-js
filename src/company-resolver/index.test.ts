@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import { companyResolver, type ForwardResponse } from "./index.js";
+import { companyResolver, type ForwardResponse, type Job, type ResultColumn } from "./index.js";
 
 describe("company-resolver", () => {
   it("returns a forward response for each batch query", async () => {
@@ -17,6 +17,17 @@ describe("company-resolver", () => {
     expect(batch.results).toEqual([single]);
     expect(single.status).toBe("candidates");
     expect(single.results[0]?.legalEntityNumber).toBe("1000000000001");
+  });
+
+  it("reads the state of a closed company and its successor", async () => {
+    const closed = { name: "A", local_government_code: null, status: "closed", close_date: "2020-04-01", successor_legal_entity_number: "1000000000001" };
+    const source = { dataset: "companies", version: "1", reverse_version: "2", attribution: "test" };
+    const api = companyResolver({ fetch: async () => Response.json({ status: "candidates", results: [closed], source }) });
+    const answer = await api.forward({ name: "A" });
+    const [candidate] = answer.results;
+    expectTypeOf(candidate.localGovernmentCode).toEqualTypeOf<string | null>();
+    expect([candidate.status, candidate.closeDate, candidate.successorLegalEntityNumber]).toEqual(["closed", "2020-04-01", "1000000000001"]);
+    expect(answer.source.reverseVersion).toBe("2");
   });
 
   it("reads autocomplete suggestions from results", async () => {
@@ -40,6 +51,11 @@ describe("company-resolver jobs", () => {
     expect(init?.body).toBe("name\nA\n");
     expect(new Headers(init?.headers).get("content-type")).toBe("text/csv");
     expect(await api.jobResult("j")).toBe("name,status\nA,matched\n");
+  });
+
+  it("types every state of a job and every added column", () => {
+    expectTypeOf<Job["status"]>().toEqualTypeOf<"running" | "done" | "restart_required">();
+    expectTypeOf<"legal_entity_status" | "close_date" | "successor_legal_entity_number">().toExtend<ResultColumn>();
   });
 
   it("throws the API's error when the result is not ready", async () => {

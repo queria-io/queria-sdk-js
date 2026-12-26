@@ -43,12 +43,12 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 const mapKeys =
-  (f: (s: string) => string) =>
+  (f: (s: string) => string, keep?: string) =>
   (v: unknown): unknown =>
     Array.isArray(v)
-      ? v.map(mapKeys(f))
+      ? v.map(mapKeys(f, keep))
       : isObject(v)
-        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [f(k), mapKeys(f)(x)]))
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [f(k), k === keep ? x : mapKeys(f, keep)(x)]))
         : v;
 
 export const toSnake = mapKeys(snake);
@@ -64,8 +64,11 @@ export const params = (query: Query): URLSearchParams =>
 
 export type Call = {
   get: <T = Json>(path: string, query?: Query, init?: RequestInit) => Promise<T>;
-  /** A string body is sent as it is (set its `Content-Type` in `init`); any other body as JSON */
-  post: <T = Json>(path: string, body: unknown, query?: Query, init?: RequestInit) => Promise<T>;
+  /**
+   * A string body is sent as it is (set its `Content-Type` in `init`); any other body as JSON.
+   * `keep` names the object whose keys the caller chose: they are sent and returned unchanged
+   */
+  post: <T = Json>(path: string, body: unknown, query?: Query, init?: RequestInit, keep?: string) => Promise<T>;
   /** The body of a GET that is not JSON, such as CSV */
   text: (path: string, query?: Query, init?: RequestInit) => Promise<string>;
 };
@@ -76,7 +79,7 @@ export const caller = (defaultApi: string, Error: new (status: number, code: str
   const f = options.fetch ?? globalThis.fetch.bind(globalThis);
   const browserKey = options.key?.startsWith("qa_") ? options.key : undefined;
   const serverKey = options.key && !browserKey ? options.key : undefined;
-  const request = async (path: string, query: Query, init: RequestInit, raw: boolean): Promise<unknown> => {
+  const request = async (path: string, query: Query, init: RequestInit, raw: boolean, keep?: string): Promise<unknown> => {
     const headers = new Headers(init.headers);
     if (serverKey) headers.set("Authorization", `Bearer ${serverKey}`);
     const search = params({ ...query, key: browserKey }).toString();
@@ -92,14 +95,14 @@ export const caller = (defaultApi: string, Error: new (status: number, code: str
     if (!res.ok || (body === undefined && !raw)) {
       throw new Error(res.status, body?.error?.code ?? "internal", body?.error?.message ?? (res.statusText || "The response is not JSON"));
     }
-    return raw ? text : toCamel(body);
+    return raw ? text : mapKeys(camel, keep)(body);
   };
   return {
     get: <T>(path: string, query: Query = {}, init: RequestInit = {}) => request(path, query, init, false) as Promise<T>,
-    post: <T>(path: string, body: unknown, query: Query = {}, init: RequestInit = {}) => {
+    post: <T>(path: string, body: unknown, query: Query = {}, init: RequestInit = {}, keep?: string) => {
       const headers = new Headers(init.headers);
       if (typeof body !== "string") headers.set("Content-Type", "application/json");
-      return request(path, query, { ...init, method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(toSnake(body)) }, false) as Promise<T>;
+      return request(path, query, { ...init, method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(mapKeys(snake, keep)(body)) }, false, keep) as Promise<T>;
     },
     text: (path, query = {}, init = {}) => request(path, query, init, true) as Promise<string>,
   };

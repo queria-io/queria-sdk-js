@@ -38,7 +38,7 @@ if (results.length) {
 - Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request.
 - Show `source.attribution` where the results are shown. It is one string.
 - `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
-- `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text.
+- `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text. Stop waiting when `job(id)` gives the status `"restart_required"`: the CSV has to be sent again.
 
 ### Request additional fields
 
@@ -99,7 +99,7 @@ Station distance and median land prices are available only for small areas. Popu
 Pass only the parameters defined for each endpoint. Unknown query parameters and JSON keys, including keys inside array items, cause a 400 `invalid_request` error.
 
 - Places returns lists in `results`. Each successful batch item contains `place` and `source`. Pass `language` on each request for names in another language. The default is `ja`, regardless of `Accept-Language`.
-- Company Resolver returns `results` from `autocomplete` and `forward`. Each `forwardBatch` item has the same shape as a single `forward` response. Read `batch.results[i].results` for the matches and `batch.results[i].source.version` for the index version. The status can still be `"candidates"`. Only CSV responses include the `X-Data-Version` header.
+- Company Resolver returns `results` from `autocomplete` and `forward`. Each `forwardBatch` item has the same shape as a single `forward` response. Read `batch.results[i].results` for the matches and `batch.results[i].source.version` for the index version. The status can still be `"candidates"`. A match can be a closed company: check its `status`. Only CSV responses include the `X-Data-Version` header.
 - Geocoder (`forward`, `forwardBatch`) and Analytics (`statsPost`, `saturationPost`) accept `localGovernmentCode` as a string of five digits (`"13101"`) or six digits including the check digit (`"131016"`). Geocoder returns the five-digit `codes.cityCode` when you request codes. Analytics echoes the input in `properties.localGovernmentCode` for stats and `localGovernmentCode` for saturation.
 - Distances are in meters. Read `distance` on nearby places, on the nearest geocoder address, in route properties and legs, and on the travel time matrix. Routes also reports `snapDistance` on snapped points and `properties.spacing` on isochrones. Analytics uses `catchmentRadius` for saturation.
 

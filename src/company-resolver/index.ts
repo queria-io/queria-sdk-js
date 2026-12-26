@@ -1,8 +1,8 @@
 // Company names and addresses to legal entity numbers, and back: https://company-resolver.queria.io
 import { caller, type Options, QueriaError, segment, type Source as CoreSource } from "../core/index.js";
 
-/** `version` is null when the index has none */
-export type Source = Omit<CoreSource, "version"> & { version: string | null };
+/** `version` is null when the index has none. `reverseVersion` is the version of the data that the reverse lookup read, when there was one */
+export type Source = Omit<CoreSource, "version"> & { version: string | null; reverseVersion?: string };
 
 type Match = "exact" | "mismatch" | "missing";
 
@@ -13,7 +13,12 @@ export type Candidate = {
   formerName?: string;
   prefecture: string | null;
   city: string | null;
-  localGovernmentCode: string;
+  localGovernmentCode: string | null;
+  /** A closed company is a candidate only when its name is the same as the input, and never makes the answer `matched` */
+  status: "active" | "closed";
+  closeDate: string | null;
+  /** For a company dissolved by a merger, the company that took over */
+  successorLegalEntityNumber: string | null;
   evidence: {
     /** `exact`, `former` (a former name), `edit(n)` (edit distance n), ... */
     name: string;
@@ -92,8 +97,10 @@ export type SecurityResponse = { code: string; country: "JP" | "US"; companies: 
 
 export type Job = {
   id: string;
-  status: "running" | "done";
+  /** `restart_required`: the data changed too often while the job ran, and the CSV has to be sent again as a new job */
+  status: "running" | "done" | "restart_required";
   rows: number;
+  /** Goes back to 0 when the data changes and the job starts over */
   processedRows: number;
   createdAt: string;
   expiresAt: string;
@@ -115,7 +122,10 @@ export type ResultColumn =
   | "local_government_code"
   | "name_evidence"
   | "invoice_registration_number"
-  | "invoice_status";
+  | "invoice_status"
+  | "legal_entity_status"
+  | "close_date"
+  | "successor_legal_entity_number";
 
 export class CompanyResolverError extends QueriaError {}
 
@@ -143,7 +153,7 @@ export const companyResolver = (options: Options = {}) => {
     },
     /** How far a job has got */
     job: (id: string, init?: RequestInit) => call.get<Job>(`/v1/jobs/${segment(id)}`, {}, init),
-    /** The CSV of a finished job: the input with `ResultColumn`s added. Throws `job_running` until it is done */
+    /** The CSV of a finished job: the input with `ResultColumn`s added. Throws `job_running` until it is done and `job_restart_required` when the CSV has to be sent again */
     jobResult: (id: string, init?: RequestInit) => call.text(`/v1/jobs/${segment(id)}/result`, {}, init),
   };
 };
