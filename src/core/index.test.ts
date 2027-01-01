@@ -23,18 +23,28 @@ describe("toCamel", () => {
 describe("caller", () => {
   it("sends a browser key in the URL", async () => {
     const f = ok({});
-    await caller("https://x.test", TestError, { key: "qa_k", fetch: f as unknown as typeof fetch }).get("/v1/a");
+    await caller("https://x.test", TestError, { browserKey: "qa_k", fetch: f as unknown as typeof fetch }).get("/v1/a");
     const [url, init] = f.mock.calls[0] ?? [];
     expect(new URL(String(url)).searchParams.get("key")).toBe("qa_k");
     expect(new Headers(init?.headers).has("authorization")).toBe(false);
   });
 
-  it("sends a server key as a bearer token", async () => {
+  it("rejects conflicting credentials and non-API browser keys", () => {
+    expect(() => caller("https://x.test", TestError, { key: "qa_private", browserKey: "qa_page" })).toThrow(TypeError);
+    expect(() => caller("https://x.test", TestError, { browserKey: "token" })).toThrow(TypeError);
+  });
+
+  it.each(["qa_k", "qk_k"])("sends a server key as a bearer token for GET, POST and text", async (key) => {
     const f = ok({});
-    await caller("https://x.test", TestError, { key: "qk_k", fetch: f as unknown as typeof fetch }).get("/v1/a");
-    const [url, init] = f.mock.calls[0] ?? [];
-    expect(new URL(String(url)).searchParams.has("key")).toBe(false);
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer qk_k");
+    const api = caller("https://x.test", TestError, { key, fetch: f as unknown as typeof fetch });
+    await api.get("/v1/a", { key: "ignored" });
+    await api.post("/v1/b", {});
+    await api.text("/v1/c");
+    expect(f).toHaveBeenCalledTimes(3);
+    for (const [url, init] of f.mock.calls) {
+      expect(new URL(String(url)).searchParams.has("key")).toBe(false);
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + key);
+    }
   });
 
   it("posts the body in snake_case and returns camelCase", async () => {

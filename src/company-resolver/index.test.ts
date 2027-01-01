@@ -44,10 +44,10 @@ describe("company-resolver jobs", () => {
         : new Response(JSON.stringify({ id: "j", status: "running", processed_rows: 0 }), { status: 202 }),
     );
     const api = companyResolver({ fetch: f as unknown as typeof fetch });
-    const job = await api.createJob("name\nA\n", { nameColumn: "name", encoding: "shift_jis" });
+    const job = await api.createJob("name\nA\n", { nameColumn: "name", addressKind: "site", encoding: "shift_jis" });
     expect(job.processedRows).toBe(0);
     const [url, init] = f.mock.calls[0] ?? [];
-    expect(new URL(String(url)).search).toBe("?name_column=name&encoding=shift_jis");
+    expect(new URL(String(url)).search).toBe("?name_column=name&address_kind=site&encoding=shift_jis");
     expect(init?.body).toBe("name\nA\n");
     expect(new Headers(init?.headers).get("content-type")).toBe("text/csv");
     expect(await api.jobResult("j")).toBe("name,status\nA,matched\n");
@@ -55,7 +55,7 @@ describe("company-resolver jobs", () => {
 
   it("types every state of a job and every added column", () => {
     expectTypeOf<Job["status"]>().toEqualTypeOf<"running" | "done" | "restart_required">();
-    expectTypeOf<"legal_entity_status" | "close_date" | "successor_legal_entity_number">().toExtend<ResultColumn>();
+    expectTypeOf<"candidate_legal_entity_number" | "legal_entity_status" | "close_date" | "successor_legal_entity_number">().toExtend<ResultColumn>();
   });
 
   it("throws the API's error when the result is not ready", async () => {

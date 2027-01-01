@@ -6,7 +6,7 @@ const ok = (body: unknown) => vi.fn(async (_url: RequestInfo | URL, _init?: Requ
 describe("places", () => {
   it("sends the key and the query", async () => {
     const f = ok({ results: [], source: {} });
-    await places({ key: "qa_test", fetch: f }).autocomplete({ q: "すたば", latitude: 35.69, longitude: 139.7, excludeType: ["bus_stop"] });
+    await places({ browserKey: "qa_test", fetch: f }).autocomplete({ q: "すたば", latitude: 35.69, longitude: 139.7, excludeType: ["bus_stop"] });
     const url = new URL(String(f.mock.calls[0]?.[0]));
     expect(url.origin + url.pathname).toBe("https://places.queria.io/v1/autocomplete");
     expect(Object.fromEntries(url.searchParams)).toEqual({ q: "すたば", latitude: "35.69", longitude: "139.7", exclude_type: "bus_stop", key: "qa_test" });

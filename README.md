@@ -11,7 +11,7 @@ Each API has its own entry point. Each function calls one endpoint: it takes the
 | Entry point | API | Functions |
 | --- | --- | --- |
 | `@queria-io/client/places` | [places.queria.io](https://queria.io/developers/places) | `autocomplete` `search` `nearby` `place` `batch` `types` `nearbyPages` |
-| `@queria-io/client/geocoder` | [geocoder.queria.io](https://queria.io/developers/geocoder) | `forward` `forwardBatch` `autocomplete` `reverse` `code` `regroup` |
+| `@queria-io/client/geocoder` | [geocoder.queria.io](https://queria.io/developers/geocoder) | `forward` `forwardBatch` `autocomplete` `reverse` `postalAddresses` `code` `regroup` |
 | `@queria-io/client/company-resolver` | [company-resolver.queria.io](https://queria.io/developers/company-resolver) | `autocomplete` `forward` `forwardBatch` `reverse` `security` `createJob` `job` `jobResult` |
 | `@queria-io/client/routes` | [routes.queria.io](https://queria.io/developers/routes) | `isochrone` `route` `matrix` |
 | `@queria-io/client/analytics` | [analytics.queria.io](https://queria.io/developers/analytics) | `stats` `statsPost` `threshold` `saturation` `saturationPost` `industries` |
@@ -32,7 +32,8 @@ if (results.length) {
 }
 ```
 
-- `key`: a browser key (`qa_`, with the page's origin registered) is sent as `?key=`. Any other key is sent as `Authorization: Bearer`; keep it on a server.
+- API clients send `key` in the `Authorization: Bearer` header, including keys starting with `qa_`. Server and browser keys share this prefix. Keep server keys out of web pages, URLs and logs.
+- To send a public key as `?key=`, use `browserKey` instead of `key` and register the page's origin. Browser requests using the header may require a CORS preflight. The browser-only form helper below still takes a public key as `key`.
 - `api` changes the base URL, and `fetch` the function that sends requests.
 - An error from the API is thrown as the API's error class (`PlacesError`, `GeocoderError`, ...), with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...). All of them extend `QueriaError` from `@queria-io/client/core`.
 - Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request.
@@ -105,19 +106,25 @@ Pass only the parameters defined for each endpoint. Unknown query parameters and
 
 [examples/](examples/) has one plain HTML page per API to copy from.
 
+## Postal codes and company records
+
+`geocoder(options).postalAddresses("1020094")` returns all postal candidates and `source.version`. Keep the code as a string. A code can cover many towns. Check `townRaw` for conditions and `kind` for offices and PO boxes. The street address can still require a house or room number. A missing code returns HTTP 404.
+
+Use `addressKind: "site"` for branch addresses or `"headquarters"` for registered addresses in company lookups, individual batch items and CSV job options. For a CSV job, use the appended `status` to decide which rows to accept. Only `matched` identifies a match. New results put the leading unconfirmed suggestion in `candidate_*` columns. Older results can have an unconfirmed number in `legal_entity_number`. Preserve the original CSV columns separately.
+
 ## Company and address fields of a form
 
 `@queria-io/client/autofill` shows suggestions under the company name and address fields of a form, and fills the other fields when one is chosen. It imports nothing else.
 
-The APIs take a Queria API key. Create one at [queria.io/settings/developer-keys](https://queria.io/settings/developer-keys), register the page's origin (such as `https://example.com`) on it, and pass it as `key` in the script's URL.
+The APIs take a Queria API key. Create one at [queria.io/settings/keys](https://queria.io/settings/keys), register the page's origin (such as `https://example.com`) on it, and pass it as `key` in the script's URL.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@queria-io/client@0.7/dist/autofill/define.js?key=qa_YOUR_KEY"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@queria-io/client@0.8/dist/autofill/define.js?key=qa_YOUR_KEY"></script>
 
 <form>
   <input name="company" class="queria-company">
   <input name="corporate_number" class="queria-corporate-number">
-  <input name="postal_code" class="queria-postal-code">
+  <input name="postal_code" class="queria-postal-code" data-queria-lookup>
   <input name="address" class="queria-address">
   <input name="invoice_number" class="queria-invoice-number">
 </form>
@@ -125,7 +132,10 @@ The APIs take a Queria API key. Create one at [queria.io/settings/developer-keys
 
 - `queria-company` suggests companies by name from [company-resolver](https://github.com/queria-io/company-resolver). Choosing one fills the fields of the same form: `queria-company` (the registered name), `queria-corporate-number`, `queria-company-kana`, `queria-address` (the head office), `queria-postal-code` (the head office's, as the National Tax Agency publishes it) and `queria-invoice-number` (the qualified invoice issuer number, while it is registered). Leave out the fields the form does not have.
 - `queria-address` suggests prefectures, cities, towns and block numbers from the geocoder as the address is typed. Choosing one fills `queria-address` and, from a town on, `queria-postal-code`.
-- Postal codes are written as `102-0094`. Fields are filled as if typed, with `input` and `change` events, so frameworks that listen to input events see the values. Outside a form, the fields of the whole page are filled.
+- Add `data-queria-lookup` to a `queria-postal-code` input to offer all matching addresses after seven digits. The user chooses a suggestion. Keep unit numbers in a separate field. Without the attribute, postal codes work as output fields only.
+- Wrap each set of related fields in its own `<fieldset data-queria-group>` to keep the head office and shipping destination separate. See the [registration example](examples/registration/index.html).
+- Company and address suggestions use a separate `session` per edit. Choosing a suggestion, clearing the input or leaving it ends the session. You can also pass a session to each client's `autocomplete` call.
+- Postal codes are written as `102-0094`. Fields are filled as if typed, with `input` and `change` events, so frameworks that listen to input events see the values. Outside a form, only fields outside forms and groups are filled.
 - The list is `ul.queria-autofill`, with `li[aria-selected=true]` for the option chosen by the arrow keys; style them to match the page.
 
 With a bundler, `autofill(root, options)` from `@queria-io/client/autofill` starts it for `root` and returns a function that stops it. `options` sets `key` (the API key), `limit` (1 to 10, 8 by default), `delay` (milliseconds after the last key, 200 by default), `companyApi` and `geocoderApi`. A page with a Content Security Policy needs `https://company-resolver.queria.io` and `https://geocoder.queria.io` in `connect-src`.

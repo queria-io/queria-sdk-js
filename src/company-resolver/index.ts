@@ -36,7 +36,8 @@ export type Answer = {
   results: Candidate[];
 };
 
-export type ForwardQuery = { name: string; address?: string; limit?: number };
+export type AddressKind = "headquarters" | "site";
+export type ForwardQuery = { name: string; address?: string; addressKind?: AddressKind; limit?: number };
 export type ForwardResponse = Answer & { source: Source };
 export type ForwardBatchResponse = { results: ForwardResponse[]; source: Source };
 
@@ -107,13 +108,13 @@ export type Job = {
   source: Source;
 };
 
-export type JobOptions = { nameColumn?: string; addressColumn?: string; encoding?: "utf-8" | "shift_jis" };
+export type JobOptions = { nameColumn?: string; addressColumn?: string; addressKind?: AddressKind; encoding?: "utf-8" | "shift_jis" };
 
 /** The columns that `jobResult` adds after the columns of the input */
-export type ResultColumn =
+export type ResultColumn = "status" | "same_name_count" | CompanyColumn | `candidate_${CompanyColumn}`;
+
+type CompanyColumn =
   | "legal_entity_number"
-  | "status"
-  | "same_name_count"
   | "resolved_name"
   | "postal_code"
   | "prefecture"
@@ -133,7 +134,7 @@ export const companyResolver = (options: Options = {}) => {
   const call = caller("https://company-resolver.queria.io", CompanyResolverError, options);
   return {
     /** Companies whose name starts with the input */
-    autocomplete: (q: { name: string; limit?: number }, init?: RequestInit) =>
+    autocomplete: (q: { name: string; limit?: number; session?: string }, init?: RequestInit) =>
       call.get<{ results: Suggestion[]; source: Source }>("/v1/autocomplete", q, init),
     /** A name and address to candidate legal entity numbers */
     forward: (q: ForwardQuery, init?: RequestInit) => call.get<ForwardResponse>("/v1/forward", q, init),

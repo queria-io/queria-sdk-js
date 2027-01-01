@@ -243,3 +243,116 @@ describe("postalCode", () => {
   it("puts a hyphen after the third digit", () => expect(postalCode("1020094")).toBe("102-0094"));
   it("keeps a missing code missing", () => expect(postalCode(null)).toBeUndefined());
 });
+
+describe("postal lookup and field groups", () => {
+  const postalForm = () => {
+    document.body.innerHTML = FORM.replace("</form>", `
+      <fieldset data-queria-group>
+        <input class="queria-postal-code" data-queria-lookup>
+        <input class="queria-address">
+      </fieldset></form>`);
+    const shipping = document.querySelector<HTMLInputElement>("[data-queria-lookup]")!;
+    const address = document.querySelector<HTMLInputElement>("fieldset .queria-address")!;
+    return { shipping, address };
+  };
+
+  it("only queries opted-in complete codes, keeps all candidates and waits for a selection", async () => {
+    const { shipping, address } = postalForm();
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [
+      { prefecture: "北海道", city: "○○市", town: "甲", town_raw: "甲（１〜３丁目）" },
+      { prefecture: "北海道", city: "○○市", town: "乙", building: "○○ビル", floor: "２階", office_name: "見本社" },
+    ] }));
+    stop = autofill(document, { fetch, limit: 1, delay: 0 });
+    type(field("postal-code"), "0123456");
+    type(shipping, "012345");
+    await new Promise((r) => setTimeout(r, 15));
+    expect(fetch).not.toHaveBeenCalled();
+    type(shipping, "０１２－３４５６");
+    await vi.waitFor(() => expect(document.querySelectorAll("[role=option]")).toHaveLength(2));
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe("/v1/postal-codes/0123456");
+    expect(document.querySelector("small")?.textContent).toContain("１〜３丁目");
+    expect(address.value).toBe("");
+    key(shipping, "ArrowUp");
+    key(shipping, "Enter");
+    await vi.waitFor(() => expect(address.value).toBe("北海道○○市乙○○ビル２階"));
+    expect(shipping.value).toBe("012-3456");
+    expect(field("postal-code").value).toBe("0123456");
+    expect(field("address").value).toBe("");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps shipping fields separate from the head office and allows manual entry after a 404", async () => {
+    const { shipping, address } = postalForm();
+    stop = autofill(document, { fetch: fakeFetch as unknown as typeof fetch, delay: 0 });
+    type(shipping, "0000000");
+    await vi.waitFor(() => expect(fakeFetch).toHaveBeenCalledTimes(1));
+    expect(document.querySelector("[role=option]")).toBeNull();
+    type(address, "手入力");
+    type(field("company"), "見本");
+    await vi.waitFor(() => expect(document.querySelector("[role=option]")).not.toBeNull());
+    key(field("company"), "ArrowDown");
+    key(field("company"), "Enter");
+    await vi.waitFor(() => expect(field("postal-code").value).toBe("471-0001"));
+    expect(shipping.value).toBe("0000000");
+    expect(address.value).toBe("手入力");
+  });
+
+  it("groups a single autocomplete edit, ending the session at blur, selection or clear", async () => {
+    start();
+    const input = field("address");
+    const session = async (i: number) => {
+      await vi.waitFor(() => expect(fakeFetch.mock.calls.length).toBe(i + 1));
+      return new URL(fakeFetch.mock.calls[i][0]).searchParams.get("session");
+    };
+    type(input, "東");
+    const first = await session(0);
+    expect(first).toMatch(/^[a-z0-9_-]{8,64}$/i);
+    type(input, "東京");
+    expect(await session(1)).toBe(first);
+    input.blur();
+    type(input, "東京");
+    const second = await session(2);
+    expect(second).not.toBe(first);
+    key(input, "ArrowDown");
+    key(input, "Enter");
+    await vi.waitFor(() => expect(field("postal-code").value).toBe("102-0094"));
+    type(input, "東京");
+    const third = await session(3);
+    expect(third).not.toBe(second);
+    type(input, "");
+    type(input, "東");
+    expect(await session(4)).not.toBe(third);
+  });
+
+  it("drops the previous identifiers on edit but keeps a manually changed address", async () => {
+    start();
+    type(field("company"), "見本");
+    await vi.waitFor(() => expect(document.querySelector("[role=option]")).not.toBeNull());
+    key(field("company"), "ArrowDown");
+    key(field("company"), "Enter");
+    await vi.waitFor(() => expect(field("invoice-number").value).toBe("T1000000000001"));
+    type(field("address"), "手入力");
+    type(field("company"), "別会社");
+    expect(field("corporate-number").value).toBe("");
+    expect(field("invoice-number").value).toBe("");
+    expect(field("postal-code").value).toBe("");
+    expect(field("address").value).toBe("手入力");
+  });
+
+  it("never retains an earlier identifier after a closed company is selected", async () => {
+    document.body.innerHTML = FORM;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
+      String(url).includes("/reverse") ? Response.json({ ...ANSWERS["/v1/reverse"] as object, status: "closed" }) : fakeFetch(String(url)));
+    stop = autofill(document, { fetch, delay: 0 });
+    field("corporate-number").value = "old";
+    field("invoice-number").value = "old";
+    type(field("company"), "見本");
+    await vi.waitFor(() => expect(document.querySelector("[role=option]")).not.toBeNull());
+    key(field("company"), "ArrowDown");
+    key(field("company"), "Enter");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(field("corporate-number").value).toBe("");
+    expect(field("invoice-number").value).toBe("");
+  });
+});
