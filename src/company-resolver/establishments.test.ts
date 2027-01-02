@@ -49,6 +49,30 @@ describe("establishment operators", () => {
     });
   });
 
+  it.each(["municipal", "related_service"])("keeps %s evidence separate from direct observations", async (reason) => {
+    const number = "9000000000000";
+    const api = companyResolver({ fetch: async () => Response.json({
+      status: "candidates", candidates: [number],
+      relation: {
+        reason, observed_on: "2025-12-31", next_check_on: "2026-06-30",
+        legal_entity_number: number, corporate_name: "○○法人",
+        source_url: "https://example.org/ledger", source_sha256: "b".repeat(64),
+        ...(reason === "related_service" && { supporting_service_code: "011" }),
+      },
+      conflict: false, name_search: { status: "not_found", same_name_count: 0, results: [] },
+      operator_version: "ledger-2", version: "names-1", attribution: ["ledger"],
+    }) });
+    const { relation } = await api.resolveEstablishment(query);
+    expect(relation).toMatchObject({ reason, legalEntityNumber: number, corporateName: "○○法人" });
+    expect(relation).not.toHaveProperty("observedDates");
+    if (relation.reason === "related_service") {
+      expectTypeOf(relation.supportingServiceCode).toEqualTypeOf<string>();
+      expect(relation.supportingServiceCode).toBe("011");
+    } else {
+      expect(relation).not.toHaveProperty("supportingServiceCode");
+    }
+  });
+
   it("preserves a missing observation without inventing an operator", async () => {
     const api = companyResolver({ fetch: async () => Response.json({
       status: "not_found", candidates: [], relation: { reason: "no_snapshot" },
@@ -72,7 +96,7 @@ describe("establishment operators", () => {
     expect(init?.body).toBe(csv);
     expect(job.processedRows).toBe(0);
     expect(job.source.operatorVersion).toBe("ledger-1");
-    expectTypeOf<"operator_reason" | "candidate_legal_entity_number" | "name_candidate_legal_entity_number">().toExtend<SiteResultColumn>();
+    expectTypeOf<"supporting_service_code" | "operator_reason" | "candidate_legal_entity_number" | "name_candidate_legal_entity_number">().toExtend<SiteResultColumn>();
     expectTypeOf<{ mode: "site"; addressKind: "headquarters" }>().not.toExtend<SiteJobOptions>();
   });
 });

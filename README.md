@@ -91,7 +91,9 @@ console.log(result.candidates, result.relation, result.nameSearch, result.attrib
 
 Review the candidates before using a number. A `matched` value in `nameSearch.status` describes the name search only. If `conflict` is true, its match differs from the operator in the ledger. For `relation.reason` equal to `observed` or `prior`, use `relation.sourceUrl` to check the record. A publication date does not establish when the operator changed.
 
-For CSV jobs, use `api.createJob(csv, { mode: "site" })` with `service_code`, `establishment_number`, `as_of`, `name` and `address` columns. Use `nameColumn` and `addressColumn` to select different headers for the last two. Omit `addressKind`. The output columns are listed in `SiteResultColumn`.
+Two other reasons indicate review-only evidence. For `municipal`, the API looks up the operator name from Osaka Prefecture’s care provider list to suggest a corporate number. For `related_service`, check `relation.supportingServiceCode` to see which other service at the same establishment supplied the number. Neither reason includes `observedDates` or triggers operator change notifications.
+
+For CSV jobs, use `api.createJob(csv, { mode: "site" })` with `service_code`, `establishment_number`, `as_of`, `name` and `address` columns. Use `nameColumn` and `addressColumn` to select different headers for the last two. Omit `addressKind`. The output columns are listed in `SiteResultColumn`. The last column, `supporting_service_code`, is populated only for `related_service`.
 
 ### Profile units
 

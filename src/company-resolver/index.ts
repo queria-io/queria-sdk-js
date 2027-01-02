@@ -57,17 +57,22 @@ type Observation = {
   nextCheckOn: string;
 };
 
+type OperatorEvidence = Observation & {
+  legalEntityNumber: string;
+  corporateName: string | null;
+  sourceUrl: string;
+  sourceSha256: string;
+};
+
 export type OperatorRelation =
   | { reason: "no_snapshot" }
   | (Observation & { reason: "stale" | "missing_site" | "invalid_number" | "unresolved_rows" | "identity_conflict" })
-  | (Observation & {
+  | (OperatorEvidence & { reason: "municipal" })
+  | (OperatorEvidence & { reason: "related_service"; supportingServiceCode: string })
+  | (OperatorEvidence & {
       reason: "observed" | "prior";
       /** Consecutive publication dates with the same operator, newest first */
       observedDates: string[];
-      legalEntityNumber: string;
-      corporateName: string | null;
-      sourceUrl: string;
-      sourceSha256: string;
     });
 
 export type EstablishmentResponse = {
@@ -184,7 +189,8 @@ export type SiteResultColumn =
   | "conflict"
   | "operator_version"
   | "source_url"
-  | "source_sha256";
+  | "source_sha256"
+  | "supporting_service_code";
 
 export class CompanyResolverError extends QueriaError {}
 
