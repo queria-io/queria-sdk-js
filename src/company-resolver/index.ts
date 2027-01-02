@@ -77,6 +77,8 @@ export type OperatorRelation =
     }
   | (OperatorEvidence & {
       reason: "municipal";
+      publishedOn?: string;
+      precision?: "day" | "month";
       ownerBasis?: "unique_name" | "same_city" | "reported_number";
     })
   | (OperatorEvidence & { reason: "related_service"; supportingServiceCode: string })
