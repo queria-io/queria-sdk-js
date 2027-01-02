@@ -67,7 +67,18 @@ type OperatorEvidence = Observation & {
 export type OperatorRelation =
   | { reason: "no_snapshot" }
   | (Observation & { reason: "stale" | "missing_site" | "invalid_number" | "unresolved_rows" | "identity_conflict" })
-  | (OperatorEvidence & { reason: "municipal" })
+  | {
+      reason: "notice_review";
+      noticeAction: "designated" | "closed" | "suspended" | "resumed" | "conflict";
+      effectiveOn: string;
+      publishedOn: string;
+      sourceUrl: string;
+      sourceSha256: string;
+    }
+  | (OperatorEvidence & {
+      reason: "municipal";
+      ownerBasis?: "unique_name" | "same_city" | "reported_number";
+    })
   | (OperatorEvidence & { reason: "related_service"; supportingServiceCode: string })
   | (OperatorEvidence & {
       reason: "observed" | "prior";
@@ -190,7 +201,11 @@ export type SiteResultColumn =
   | "operator_version"
   | "source_url"
   | "source_sha256"
-  | "supporting_service_code";
+  | "supporting_service_code"
+  | "owner_basis"
+  | "notice_action"
+  | "effective_on"
+  | "published_on";
 
 export class CompanyResolverError extends QueriaError {}
 

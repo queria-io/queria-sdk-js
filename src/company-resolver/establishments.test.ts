@@ -57,6 +57,7 @@ describe("establishment operators", () => {
         reason, observed_on: "2025-12-31", next_check_on: "2026-06-30",
         legal_entity_number: number, corporate_name: "○○法人",
         source_url: "https://example.org/ledger", source_sha256: "b".repeat(64),
+        ...(reason === "municipal" && { owner_basis: "same_city" }),
         ...(reason === "related_service" && { supporting_service_code: "011" }),
       },
       conflict: false, name_search: { status: "not_found", same_name_count: 0, results: [] },
@@ -70,7 +71,29 @@ describe("establishment operators", () => {
       expect(relation.supportingServiceCode).toBe("011");
     } else {
       expect(relation).not.toHaveProperty("supportingServiceCode");
+      expect(relation).toHaveProperty("ownerBasis", "same_city");
     }
+  });
+
+  it("keeps notice details separate from name candidates and operator observations", async () => {
+    const api = companyResolver({ fetch: async () => Response.json({
+      status: "not_found", candidates: [],
+      relation: {
+        reason: "notice_review", notice_action: "closed", effective_on: "2026-05-01",
+        published_on: "2026-05-08", source_url: "https://example.org/notice", source_sha256: "c".repeat(64),
+      },
+      conflict: false, name_search: { status: "not_found", same_name_count: 0, results: [] },
+      operator_version: "ledger-3", version: "names-1", attribution: ["notice"],
+    }) });
+    const { relation } = await api.resolveEstablishment(query);
+    if (relation.reason !== "notice_review") throw new Error("Missing notice");
+    expectTypeOf(relation.noticeAction).toEqualTypeOf<"designated" | "closed" | "suspended" | "resumed" | "conflict">();
+    expectTypeOf(relation).not.toHaveProperty("legalEntityNumber");
+    expectTypeOf(relation).not.toHaveProperty("observedOn");
+    expect(relation).toEqual({
+      reason: "notice_review", noticeAction: "closed", effectiveOn: "2026-05-01",
+      publishedOn: "2026-05-08", sourceUrl: "https://example.org/notice", sourceSha256: "c".repeat(64),
+    });
   });
 
   it("preserves a missing observation without inventing an operator", async () => {
@@ -96,6 +119,7 @@ describe("establishment operators", () => {
     expect(init?.body).toBe(csv);
     expect(job.processedRows).toBe(0);
     expect(job.source.operatorVersion).toBe("ledger-1");
+    expectTypeOf<"owner_basis" | "notice_action" | "effective_on" | "published_on">().toExtend<SiteResultColumn>();
     expectTypeOf<"supporting_service_code" | "operator_reason" | "candidate_legal_entity_number" | "name_candidate_legal_entity_number">().toExtend<SiteResultColumn>();
     expectTypeOf<{ mode: "site"; addressKind: "headquarters" }>().not.toExtend<SiteJobOptions>();
   });
