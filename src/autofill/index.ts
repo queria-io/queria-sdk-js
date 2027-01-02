@@ -26,7 +26,7 @@ export type FieldName = (typeof FIELDS)[number];
 
 type Company = { legal_entity_number: string; name: string; furigana?: string | null; prefecture?: string | null; city?: string | null };
 type Reverse = Company & {
-  status?: "active" | "closed";
+  status: "active" | "closed";
   /** The head office's postal code as the National Tax Agency publishes it (7 digits) */
   postal_code?: string | null;
   street_number: string | null;
@@ -68,7 +68,7 @@ export const companyFields = async (
   signal: AbortSignal,
 ): Promise<Fields> => {
   const r = await getJson<Reverse>(o.fetch, url(o, o.companyApi, "/v1/reverse", { legal_entity_number: c.legal_entity_number }), signal);
-  if (r.status === "closed" || r.legal_entity_number !== c.legal_entity_number) throw new Error("Company unavailable");
+  if (r.status !== "active" || r.legal_entity_number !== c.legal_entity_number) throw new Error("Company unavailable");
   return {
     company: r.name,
     "corporate-number": r.legal_entity_number,
@@ -115,7 +115,7 @@ const postalSuggestions = async (o: Required<AutofillOptions>, q: string, signal
   if (!/^\d{7}$/.test(code)) return [];
   const { results } = await getJson<{ results: Postal[] }>(o.fetch, url(o, o.geocoderApi, `/v1/postal-codes/${code}`, {}), signal);
   const value = postalCode(code);
-  return results.map((p) => {
+  return results.filter((p) => p.postal_code === code).map((p) => {
     const address = [p.prefecture, p.city, p.town, p.address_detail, p.building, p.floor].join("");
     return {
       label: address,
@@ -133,6 +133,7 @@ type Kind = keyof typeof SOURCES;
 // (autofill(iframe.contentDocument)) has its own HTMLInputElement and Document classes
 const isNode = (x: unknown): x is Node => typeof x === "object" && x !== null && typeof (x as Node).nodeType === "number";
 const isDocument = (x: Node): x is Document => x.nodeType === 9;
+const isForm = (x: unknown): x is HTMLFormElement => isNode(x) && x.nodeType === 1 && "localName" in x && x.localName === "form";
 const isInput = (x: unknown): x is HTMLInputElement => isNode(x) && x.nodeType === 1 && (x as Element).localName === "input";
 
 const kindOf = (el: unknown): Kind | null => {
@@ -227,6 +228,16 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
   // A shipping choice must not cancel an outstanding company lookup in a different group.
   const fills = new Map<Element | Document, { ac: AbortController; input: HTMLInputElement; typed: Set<Element> }>();
   const selected = new WeakMap<HTMLInputElement, Fields>();
+  const postalAddresses = new WeakMap<Element | Document, string>();
+  const clearPostalAddress = (input: HTMLInputElement) => {
+    const scope = group(input);
+    const address = postalAddresses.get(scope);
+    postalAddresses.delete(scope);
+    if (!address) return;
+    scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input.queria-address, textarea.queria-address").forEach((el) => {
+      if (group(el) === scope && el.value === address) setValue(el, "");
+    });
+  };
   const clearCompany = (input: HTMLInputElement) => {
     const old = selected.get(input);
     selected.delete(input);
@@ -290,6 +301,9 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
       .then((fields) => {
         if (ac.signal.aborted || group(input) !== scope) return;
         if (kindOf(input) === "company") selected.set(input, fields);
+        if (fields.address && ![...typed].some((field) => field.matches(".queria-address"))) {
+          postalAddresses.set(scope, fields.address);
+        }
         fillFields(input, fields, typed);
       })
       .catch(() => undefined)
@@ -345,6 +359,7 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
     open = { input, list, items, active: -1 };
   };
 
+  let asking: HTMLInputElement | undefined;
   const ask = (input: HTMLInputElement, kind: Kind) => {
     clearTimeout(timer);
     pending?.abort();
@@ -353,8 +368,11 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
     const filling = fills.get(group(input));
     if (filling?.input === input) filling.ac.abort();
     if (selected.has(input)) clearCompany(input);
+    if (kind === "postal") clearPostalAddress(input);
+    // Previously highlighted results must not be selectable during the debounce.
+    close();
+    asking = input;
     const q = input.value.trim();
-    if (kind === "postal") close();
     if (q === "") {
       sessions.delete(input);
       return close();
@@ -371,10 +389,41 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
     if (ours.has(e)) return;
     if (isNode(e.target) && e.target.nodeType === 1) {
       const el = e.target as Element;
-      fills.get(group(el))?.typed.add(el);
+      const scope = group(el);
+      const typed = fills.get(scope)?.typed;
+      typed?.add(el);
+      // A delayed company lookup must not combine one of its fields with
+      // a different address or postal code the person just entered.
+      if (el.matches(".queria-address")) postalAddresses.delete(scope);
+      if (typed && el.matches(".queria-address, .queria-postal-code")) {
+        scope.querySelectorAll(".queria-address, .queria-postal-code").forEach((field) => {
+          if (group(field) === scope) typed.add(field);
+        });
+      }
     }
     const kind = kindOf(e.target);
     if (kind && isInput(e.target)) ask(e.target, kind);
+  };
+
+  const onReset = (e: Event) => {
+    const form = e.target;
+    if (!isForm(form)) return;
+    if (asking?.form === form) {
+      clearTimeout(timer);
+      pending?.abort();
+      close();
+    }
+    for (const [scope, fill] of fills) {
+      if (fill.input.form === form) {
+        fill.ac.abort();
+        fills.delete(scope);
+      }
+    }
+    for (const input of form.querySelectorAll("input")) {
+      sessions.delete(input);
+      selected.delete(input);
+      postalAddresses.delete(group(input));
+    }
   };
 
   const onFocus = (e: Event) => {
@@ -419,6 +468,7 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
     clearTimeout(timer);
     pending?.abort();
     if (e.target === open?.input) close();
+    asking = undefined;
   };
   // The list is placed under the input once, so close it when anything else scrolls or the window is resized
   // (an input scrolls its own text while it is typed in, which moves nothing)
@@ -426,6 +476,7 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
     open && e.target !== open.input && !(isNode(e.target) && open.list.contains(e.target)) && close();
   const view = doc.defaultView;
 
+  root.addEventListener("reset", onReset);
   root.addEventListener("input", onInput);
   root.addEventListener("focusin", onFocus);
   root.addEventListener("keydown", onKey as EventListener);
@@ -438,6 +489,7 @@ export const autofill = (root: Document | HTMLElement = document, options: Autof
     pending?.abort();
     for (const { ac } of fills.values()) ac.abort();
     fills.clear();
+    root.removeEventListener("reset", onReset);
     root.removeEventListener("input", onInput);
     root.removeEventListener("focusin", onFocus);
     root.removeEventListener("keydown", onKey as EventListener);

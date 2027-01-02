@@ -34,12 +34,13 @@ if (results.length) {
 
 - API clients send `key` in the `Authorization: Bearer` header, including keys starting with `qa_`. Server and browser keys share this prefix. Keep server keys out of web pages, URLs and logs.
 - To send a public key as `?key=`, use `browserKey` instead of `key` and register the page's origin. Browser requests using the header may require a CORS preflight. The browser-only form helper below still takes a public key as `key`.
+- When rotating a key, create a new client with the replacement key. Each client keeps its original credentials. Passing an `Authorization` header together with `key` or `browserKey` throws before sending a request. For the form helper, call the returned stop function before restarting it with a replacement public key.
 - `api` changes the base URL, and `fetch` the function that sends requests.
 - An error from the API is thrown as the API's error class (`PlacesError`, `GeocoderError`, ...), with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...). All of them extend `QueriaError` from `@queria-io/client/core`.
 - Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request.
 - Show `source.attribution` where the results are shown. It is one string.
 - `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
-- `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text. Stop waiting when `job(id)` gives the status `"restart_required"`: the CSV has to be sent again.
+- `companyResolver.createJob(csv)` starts matching a large CSV (a Pro or organization key) and `jobResult(id)` returns the result as CSV text. Stop waiting when `job(id)` gives the status `"restart_required"`: the CSV has to be sent again.
 
 ### Request additional fields
 
@@ -134,6 +135,7 @@ The APIs take a Queria API key. Create one at [queria.io/settings/keys](https://
 - `queria-address` suggests prefectures, cities, towns and block numbers from the geocoder as the address is typed. Choosing one fills `queria-address` and, from a town on, `queria-postal-code`.
 - Add `data-queria-lookup` to a `queria-postal-code` input to offer all matching addresses after seven digits. The user chooses a suggestion. Keep unit numbers in a separate field. Without the attribute, postal codes work as output fields only.
 - Wrap each set of related fields in its own `<fieldset data-queria-group>` to keep the head office and shipping destination separate. See the [registration example](examples/registration/index.html).
+- Editing a lookup-enabled postal code clears the address filled by a suggestion in its group. The helper preserves a manually edited address. When a lookup fails, users can continue typing. A form reset cancels pending lookups, and editing a query immediately dismisses its old suggestions.
 - Company and address suggestions use a separate `session` per edit. Choosing a suggestion, clearing the input or leaving it ends the session. You can also pass a session to each client's `autocomplete` call.
 - Postal codes are written as `102-0094`. Fields are filled as if typed, with `input` and `change` events, so frameworks that listen to input events see the values. Outside a form, only fields outside forms and groups are filled.
 - The list is `ul.queria-autofill`, with `li[aria-selected=true]` for the option chosen by the arrow keys; style them to match the page.

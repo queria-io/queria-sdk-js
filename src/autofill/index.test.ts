@@ -5,6 +5,7 @@ import { autofill, postalCode } from "./index.js";
 const ANSWERS: Record<string, unknown> = {
   "/v1/autocomplete?name=": { results: [{ legal_entity_number: "1000000000001", name: "見本商事株式会社", prefecture: "愛知県", city: "名古屋市" }] },
   "/v1/reverse": {
+    status: "active",
     legal_entity_number: "1000000000001",
     name: "見本商事株式会社",
     furigana: "ミホンショウジ",
@@ -107,6 +108,40 @@ describe("autofill", () => {
     release();
     await vi.waitFor(() => expect(field("corporate-number").value).toBe("1000000000001"));
     expect(field("address").value).toBe("手で書いた住所");
+    expect(field("postal-code").value).toBe("");
+  });
+
+  it("cancels a pending choice when the form resets", async () => {
+    document.body.innerHTML = FORM;
+    let finish = () => {};
+    const reverse = new Promise<void>((resolve) => { finish = resolve; });
+    const fetch: typeof globalThis.fetch = async (url) => {
+      if (String(url).includes("/reverse")) await reverse;
+      return fakeFetch(String(url));
+    };
+    stop = autofill(document, { fetch, delay: 0 });
+    const company = field("company");
+    type(company, "見本");
+    await vi.waitFor(() => expect(document.querySelector("[role=option]")).not.toBeNull());
+    key(company, "ArrowDown");
+    key(company, "Enter");
+    company.form?.reset();
+    finish();
+    await vi.waitFor(() => expect(fakeFetch).toHaveBeenCalledTimes(2));
+    expect(company.value).toBe("");
+    expect(field("corporate-number").value).toBe("");
+  });
+
+  it("does not keep a previous list while another name is pending", async () => {
+    start();
+    const company = field("company");
+    type(company, "見本");
+    await vi.waitFor(() => expect(document.querySelector("[role=option]")).not.toBeNull());
+    key(company, "ArrowDown");
+    type(company, "別会社");
+    key(company, "Enter");
+    expect(company.value).toBe("別会社");
+    expect(document.querySelector("[role=option]")).toBeNull();
   });
 
   it("works on the document of another frame", async () => {
@@ -155,6 +190,8 @@ describe("autofill", () => {
     type(field("company"), "見本");
     await vi.waitFor(() => expect(document.querySelector(".queria-autofill")).not.toBeNull());
     type(field("company"), "見本商");
+    expect(document.querySelector(".queria-autofill")).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector(".queria-autofill")).not.toBeNull());
     key(field("company"), "ArrowDown");
     key(field("company"), "Enter");
     await vi.waitFor(() => expect(field("postal-code").value).toBe("471-0001"));
@@ -259,8 +296,8 @@ describe("postal lookup and field groups", () => {
   it("only queries opted-in complete codes, keeps all candidates and waits for a selection", async () => {
     const { shipping, address } = postalForm();
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [
-      { prefecture: "北海道", city: "○○市", town: "甲", town_raw: "甲（１〜３丁目）" },
-      { prefecture: "北海道", city: "○○市", town: "乙", building: "○○ビル", floor: "２階", office_name: "見本社" },
+      { postal_code: "0123456", prefecture: "北海道", city: "○○市", town: "甲", town_raw: "甲（１〜３丁目）" },
+      { postal_code: "0123456", prefecture: "北海道", city: "○○市", town: "乙", building: "○○ビル", floor: "２階", office_name: "見本社" },
     ] }));
     stop = autofill(document, { fetch, limit: 1, delay: 0 });
     type(field("postal-code"), "0123456");
@@ -279,6 +316,49 @@ describe("postal lookup and field groups", () => {
     expect(field("postal-code").value).toBe("0123456");
     expect(field("address").value).toBe("");
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([401, 403, 404, 429, 503])("drops an autofilled destination after a postal edit and allows typing on %i", async (status) => {
+    const { shipping, address } = postalForm();
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status }));
+    fetch.mockResolvedValueOnce(Response.json({ results: [{ postal_code: "0123456", prefecture: "○○県", city: "○○市", town: "東町" }] }));
+    stop = autofill(document, { fetch, delay: 0 });
+    type(shipping, "0123456");
+    await vi.waitFor(() => expect(document.querySelector("[role=option]")).not.toBeNull());
+    key(shipping, "ArrowDown");
+    key(shipping, "Enter");
+    await vi.waitFor(() => expect(address.value).toBe("○○県○○市東町"));
+    type(shipping, "7654321");
+    expect(address.value).toBe("");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(document.querySelector("[role=option]")).toBeNull();
+    type(address, "手入力");
+    type(shipping, "012");
+    expect(address.value).toBe("手入力");
+  });
+
+  it("clears the paired address after a postal edit, but preserves a manual correction", async () => {
+    const { shipping, address } = postalForm();
+    stop = autofill(document, { fetch: (url) => fakeFetch(String(url)), delay: 0 });
+    for (const manual of [false, true]) {
+      type(address, "東京");
+      await vi.waitFor(() => expect(document.querySelector("[role=option]")).not.toBeNull());
+      key(address, "ArrowDown");
+      key(address, "Enter");
+      await vi.waitFor(() => expect(shipping.value).toBe("102-0094"));
+      if (manual) type(address, "手入力");
+      type(shipping, "123");
+      expect(address.value).toBe(manual ? "手入力" : "");
+    }
+  });
+
+  it("ignores responses for another postal code", async () => {
+    const { shipping } = postalForm();
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [{ postal_code: "7654321", town: "別町" }] }));
+    stop = autofill(document, { fetch, delay: 0 });
+    type(shipping, "0123456");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(document.querySelector("[role=option]")).toBeNull();
   });
 
   it("keeps shipping fields separate from the head office and allows manual entry after a 404", async () => {
@@ -339,10 +419,10 @@ describe("postal lookup and field groups", () => {
     expect(field("address").value).toBe("手入力");
   });
 
-  it("never retains an earlier identifier after a closed company is selected", async () => {
+  it.each(["closed", undefined])("never retains an earlier identifier after a company with status %s is selected", async (status) => {
     document.body.innerHTML = FORM;
     const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
-      String(url).includes("/reverse") ? Response.json({ ...ANSWERS["/v1/reverse"] as object, status: "closed" }) : fakeFetch(String(url)));
+      String(url).includes("/reverse") ? Response.json({ ...ANSWERS["/v1/reverse"] as object, status }) : fakeFetch(String(url)));
     stop = autofill(document, { fetch, delay: 0 });
     field("corporate-number").value = "old";
     field("invoice-number").value = "old";

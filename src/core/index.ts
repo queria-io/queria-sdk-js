@@ -84,6 +84,9 @@ export const caller = (defaultApi: string, Error: new (status: number, code: str
   if (browserKey && !browserKey.startsWith("qa_")) throw new TypeError("Expected a browser API key");
   const request = async (path: string, query: Query, init: RequestInit, raw: boolean, keep?: string): Promise<unknown> => {
     const headers = new Headers(init.headers);
+    if ((serverKey || browserKey) && headers.has("Authorization")) {
+      throw new TypeError("Supply credentials through client options or Authorization, not both");
+    }
     if (serverKey) headers.set("Authorization", `Bearer ${serverKey}`);
     const search = params({ ...query, key: browserKey }).toString();
     const res = await f(`${api}${path}${search ? `?${search}` : ""}`, { ...init, headers });
