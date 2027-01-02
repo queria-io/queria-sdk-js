@@ -8,7 +8,7 @@ This package is in 0.x. Breaking changes can happen in any release until 1.0.
 
 Each API has its own entry point. Each function calls one endpoint: it takes the API's parameters in camelCase, sends them in snake_case, and returns the JSON with its keys in camelCase. Queries and responses are typed from each API's specification; the types are exported from the entry point.
 
-| Entry point | API | Functions |
+| Entry point | API | Selected functions |
 | --- | --- | --- |
 | `@queria-io/client/places` | [places.queria.io](https://queria.io/developers/places) | `autocomplete` `search` `nearby` `place` `batch` `types` `nearbyPages` |
 | `@queria-io/client/geocoder` | [geocoder.queria.io](https://queria.io/developers/geocoder) | `forward` `forwardBatch` `autocomplete` `reverse` `code` `regroup` |
@@ -36,7 +36,7 @@ if (results.length) {
 - `api` changes the base URL, and `fetch` the function that sends requests.
 - An error from the API is thrown as the API's error class (`PlacesError`, `GeocoderError`, ...), with `status` and `code` (`invalid_request`, `invalid_key`, `rate_limited`, ...). All of them extend `QueriaError` from `@queria-io/client/core`.
 - Every function takes `RequestInit` as its last argument; pass `{ signal }` to cancel a request.
-- Show `source.attribution` where the results are shown. It is one string.
+- Show `source.attribution` where the results are shown. For `resolveEstablishment`, display every entry in the top-level `attribution` array.
 - `places.batch` takes any number of IDs and asks for them 100 at a time. `places.nearbyPages(query)` yields every page of `nearby`, following `nextCursor`.
 - `companyResolver.createJob(csv)` starts matching a large CSV (a Pro key only) and `jobResult(id)` returns the result as CSV text. Stop waiting when `job(id)` gives the status `"restart_required"`: the CSV has to be sent again.
 
@@ -70,6 +70,28 @@ for (const result of results) {
   if (!("error" in result)) console.log(result.landslide?.value);
 }
 ```
+
+### Resolve an establishment's operator
+
+Use `resolveEstablishment` with a disability welfare or long-term care service code and establishment number. Keep both as strings to preserve letters and leading zeroes. The date applies to the operator ledger. The name search uses the company index identified by `version`.
+
+```js
+import { companyResolver } from "@queria-io/client/company-resolver";
+
+const api = companyResolver({ key: process.env.QUERIA_API_KEY });
+const result = await api.resolveEstablishment({
+  serviceCode: "110",
+  establishmentNumber: "01A0000001",
+  asOf: "2026-06-30",
+  name: "○○事業所",
+  address: "○○市",
+});
+console.log(result.candidates, result.relation, result.nameSearch, result.attribution);
+```
+
+Review the candidates before using a number. A `matched` value in `nameSearch.status` describes the name search only. If `conflict` is true, its match differs from the operator in the ledger. For `relation.reason` equal to `observed` or `prior`, use `relation.sourceUrl` to check the record. A publication date does not establish when the operator changed.
+
+For CSV jobs, use `api.createJob(csv, { mode: "site" })` with `service_code`, `establishment_number`, `as_of`, `name` and `address` columns. Use `nameColumn` and `addressColumn` to select different headers for the last two. Omit `addressKind`. The output columns are listed in `SiteResultColumn`.
 
 ### Profile units
 
