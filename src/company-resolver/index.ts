@@ -40,6 +40,67 @@ export type ForwardQuery = { name: string; address?: string; limit?: number };
 export type ForwardResponse = Answer & { source: Source };
 export type ForwardBatchResponse = { results: ForwardResponse[]; source: Source };
 
+export type EstablishmentQuery = {
+  /** Two digits for disability welfare or three for long-term care */
+  serviceCode: string;
+  /** Ten characters, including any leading zeroes or letters */
+  establishmentNumber: string;
+  /** YYYY-MM-DD. Applies to the operator ledger only. */
+  asOf: string;
+  name: string;
+  address: string;
+};
+
+type Observation = {
+  observedOn: string;
+  /** When to check the ledger again. This is not the operator's end date. */
+  nextCheckOn: string;
+};
+
+type OperatorEvidence = Observation & {
+  legalEntityNumber: string;
+  corporateName: string | null;
+  sourceUrl: string;
+  sourceSha256: string;
+};
+
+export type OperatorRelation =
+  | { reason: "no_snapshot" }
+  | (Observation & { reason: "stale" | "missing_site" | "invalid_number" | "unresolved_rows" | "identity_conflict" })
+  | {
+      reason: "notice_review";
+      noticeAction: "designated" | "closed" | "suspended" | "resumed" | "conflict";
+      effectiveOn: string;
+      publishedOn: string;
+      sourceUrl: string;
+      sourceSha256: string;
+    }
+  | (OperatorEvidence & {
+      reason: "municipal";
+      publishedOn?: string;
+      precision?: "day" | "month";
+      ownerBasis?: "unique_name" | "same_city" | "reported_number";
+    })
+  | (OperatorEvidence & { reason: "related_service"; supportingServiceCode: string })
+  | (OperatorEvidence & {
+      reason: "observed" | "prior";
+      /** Consecutive publication dates with the same operator, newest first */
+      observedDates: string[];
+    });
+
+export type EstablishmentResponse = {
+  status: "candidates" | "not_found";
+  /** Up to five possible operator numbers, for review only */
+  candidates: string[];
+  relation: OperatorRelation;
+  /** The operator in the ledger differs from a matched name result */
+  conflict: boolean;
+  nameSearch: Answer;
+  operatorVersion: string;
+  version: string | null;
+  attribution: string[];
+};
+
 export type Suggestion = {
   legalEntityNumber: string;
   name: string;
@@ -104,7 +165,7 @@ export type Job = {
   processedRows: number;
   createdAt: string;
   expiresAt: string;
-  source: Source;
+  source: Source & { operatorVersion?: string };
 };
 
 export type JobOptions = { nameColumn?: string; addressColumn?: string; encoding?: "utf-8" | "shift_jis" };
@@ -127,6 +188,27 @@ export type ResultColumn =
   | "close_date"
   | "successor_legal_entity_number";
 
+/** The CSV must include service_code, establishment_number and as_of, plus a name and address. */
+export type SiteJobOptions = Omit<JobOptions, "addressKind"> & { mode: "site"; addressKind?: never };
+
+/** Extra CSV columns in site mode. The numbers are for review only. */
+export type SiteResultColumn =
+  | "status"
+  | "candidate_legal_entity_number"
+  | "operator_reason"
+  | "observed_on"
+  | "next_check_on"
+  | "name_candidate_legal_entity_number"
+  | "conflict"
+  | "operator_version"
+  | "source_url"
+  | "source_sha256"
+  | "supporting_service_code"
+  | "owner_basis"
+  | "notice_action"
+  | "effective_on"
+  | "published_on";
+
 export class CompanyResolverError extends QueriaError {}
 
 export const companyResolver = (options: Options = {}) => {
@@ -140,20 +222,23 @@ export const companyResolver = (options: Options = {}) => {
     /** Up to 20 names in one call */
     forwardBatch: (body: { queries: readonly ForwardQuery[] }, init?: RequestInit) =>
       call.post<ForwardBatchResponse>("/v1/forward/batch", body, {}, init),
+    /** Look up possible operators of a welfare or care establishment */
+    resolveEstablishment: (q: EstablishmentQuery, init?: RequestInit) =>
+      call.get<EstablishmentResponse>("/v1/establishments/resolve", q, init),
     /** A legal entity number to the company's name, address and invoice registration */
     reverse: (q: { legalEntityNumber: string }, init?: RequestInit) => call.get<Company>("/v1/reverse", q, init),
     /** A securities code (Japan) or a ticker (US) to its company */
     security: (code: string, q: { country?: "JP" | "US" } = {}, init?: RequestInit) =>
       call.get<SecurityResponse>(`/v1/securities/${segment(code)}`, q, init),
     /** Starts matching a CSV of up to 100,000 rows and 50 MB; a Pro key only */
-    createJob: (csv: string, q: JobOptions = {}, init: RequestInit = {}) => {
+    createJob: (csv: string, q: (JobOptions & { mode?: never }) | SiteJobOptions = {}, init: RequestInit = {}) => {
       const headers = new Headers(init.headers);
       headers.set("Content-Type", "text/csv");
       return call.post<Job>("/v1/jobs", csv, q, { ...init, headers });
     },
     /** How far a job has got */
     job: (id: string, init?: RequestInit) => call.get<Job>(`/v1/jobs/${segment(id)}`, {}, init),
-    /** The CSV of a finished job: the input with `ResultColumn`s added. Throws `job_running` until it is done and `job_restart_required` when the CSV has to be sent again */
+    /** The CSV of a finished job: the input with `ResultColumn`s or `SiteResultColumn`s added. Throws `job_running` until it is done and `job_restart_required` when the CSV has to be sent again */
     jobResult: (id: string, init?: RequestInit) => call.text(`/v1/jobs/${segment(id)}/result`, {}, init),
   };
 };
