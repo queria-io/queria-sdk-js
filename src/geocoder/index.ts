@@ -152,7 +152,26 @@ export type ReverseResult = {
   source: Omit<Source, "dataset"> & { dataset: string | null };
 };
 
-export type AutocompleteQuery = { address: string; limit?: number; maxLevel?: "prefecture" | "city" | "street_address" };
+export type PostalAddress = {
+  postalCode: string;
+  localGovernmentCode: string;
+  prefecture: string;
+  city: string;
+  kind: "area" | "office" | "po_box";
+  town: string | null;
+  townRaw: string | null;
+  prefectureKana: string | null;
+  cityKana: string | null;
+  townKana: string | null;
+  building: string | null;
+  floor: string | null;
+  officeName: string | null;
+  officeNameKana: string | null;
+  addressDetail: string | null;
+};
+export type PostalResponse = { results: PostalAddress[]; source: Source };
+
+export type AutocompleteQuery = { address: string; session?: string; limit?: number; maxLevel?: "prefecture" | "city" | "street_address" };
 
 export type Suggestion = {
   address: string;
@@ -217,6 +236,9 @@ export const geocoder = (options: Options = {}) => {
     autocomplete: (q: AutocompleteQuery, init?: RequestInit) => call.get<AutocompleteResponse>("/v1/autocomplete", q, init),
     /** A point to its address and codes */
     reverse: (q: ReverseQuery, init?: RequestInit) => call.get<ReverseResult>("/v1/reverse", joined(q), init),
+    /** All delivery areas and offices for a postal code, including leading zeros. */
+    postalAddresses: (code: string, init?: RequestInit) =>
+      call.get<PostalResponse>(`/v1/postal-codes/${segment(code)}`, {}, init),
     /** A code of a system (city, town, ...) and what it names */
     code: (system: System, code: string, init?: RequestInit) => call.get<CodeResponse>(`/v1/codes/${segment(system)}/${segment(code)}`, {}, init),
     /** Values by city code as totals by current city, for statistics from before mergers */

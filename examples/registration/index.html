@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>取引先の登録例 | Queria</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f4f6f8; color: #172b40; font: 16px/1.6 system-ui,sans-serif }
+  main { width: min(100% - 32px, 820px); margin: 5vh auto }
+  h1 { margin: 8px 0; font-size: 1.65rem }
+  form { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px),1fr)) }
+  fieldset { margin: 0; min-width: 0; padding: 20px; border: 1px solid #d1dbe5; background: white; border-radius: 12px }
+  legend { padding: 0 8px; font-weight: 650 }
+  input { display: block; width: 100%; border: 1px solid #94a6b7; padding: 8px; border-radius: 5px; font: inherit }
+  input:focus { outline: 2px solid #146c63 }
+  label { display: block; margin: 0 0 14px; font-size: 0.94rem }
+  small, output { color: #215b59 }
+  .queria-autofill { max-width: min(90vw, 360px); overflow-wrap: anywhere }
+  button { padding: 8px 14px; background: #145953; color: white; border: 0; border-radius: 6px; font: inherit; cursor: pointer }
+</style>
+<main>
+  <small>Queria　/　フォームの実装例</small>
+  <h1>取引先の登録</h1>
+  <p>架空のデータを使います。入力内容は送信・保存しません。会社名に「見本」、納品先の郵便番号に「012-3456」を入力し、それぞれ候補を選んでください。</p>
+  <form autocomplete="off">
+    <fieldset data-queria-group>
+      <legend>取引先の本店</legend>
+      <label>会社名<input class="queria-company" placeholder="見本"></label>
+      <label>法人番号<input class="queria-corporate-number"></label>
+      <label>郵便番号<input class="queria-postal-code"></label>
+      <label>本店所在地<input class="queria-address"></label>
+      <label>インボイス登録番号<input class="queria-invoice-number"></label>
+    </fieldset>
+    <fieldset data-queria-group>
+      <legend>納品先</legend>
+      <label>郵便番号<input class="queria-postal-code" data-queria-lookup inputmode="numeric" placeholder="012-3456"></label>
+      <label>住所<input class="queria-address"></label>
+      <label>番地・部屋番号<input></label>
+      <small>選んだ町域を確認し、残りの住所を入力してください。候補が出ない場合も手入力できます。</small>
+    </fieldset>
+  </form>
+  <p><button type="button">入力を消す</button></p>
+  <output aria-live="polite"></output>
+</main>
+<script type="module">
+  import { autofill } from "../../dist/autofill/index.js";
+
+  const company = { name: "見本商事株式会社", legal_entity_number: "1000000000001", status: "active",
+    postal_code: "0000000", prefecture: "○○県", city: "○○市", street_number: "本町",
+    invoice: { registration_number: "T1000000000001", status: "registered" } };
+  const results = ["東町", "西町"].map(town => ({ prefecture: "○○県", city: "○○市", town, town_raw: town, postal_code: "0123456" }));
+  const form = document.querySelector("form");
+  const output = document.querySelector("output");
+  const sessions = new Set();
+  let count = 0;
+  const demoFetch = async url => {
+    const { pathname, searchParams: q } = new URL(url);
+    if (q.has("session")) sessions.add(q.get("session"));
+    output.textContent = `模擬リクエスト ${++count} 回（うち入力補完は ${sessions.size} セッション）`;
+    if (pathname === "/v1/reverse") return Response.json(company);
+    if (pathname === "/v1/postal-codes/0123456") return Response.json({ results });
+    if (pathname === "/v1/autocomplete") {
+      if (q.has("name")) return Response.json({ results: company.name.startsWith(q.get("name")) ? [company] : [] });
+      return Response.json({ results: results.map(r => ({ ...r, address: r.prefecture + r.city + r.town }))
+        .filter(r => r.address.startsWith(q.get("address"))) });
+    }
+    return new Response(null, { status: 404 });
+  };
+  let stop = autofill(form, { fetch: demoFetch });
+  form.addEventListener("submit", e => e.preventDefault());
+  document.querySelector("button").addEventListener("click", () => {
+    stop();
+    form.reset();
+    sessions.clear();
+    count = 0;
+    output.textContent = "";
+    stop = autofill(form, { fetch: demoFetch });
+  });
+</script>
+</html>

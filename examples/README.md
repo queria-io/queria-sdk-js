@@ -1,6 +1,6 @@
 # Examples
 
-One page per Queria API, written in plain HTML and JavaScript with no build step. Each page calls the API's main endpoints and shows the result, so it can be copied as a starting point. The same features can be tried on [queria.io/developers](https://queria.io/developers).
+The individual API examples are written in plain HTML and JavaScript with no build step. Each page calls the API's main endpoints and shows the result, so it can be copied as a starting point. The same features can be tried on [queria.io/developers](https://queria.io/developers).
 
 | Page | API | What it does |
 | --- | --- | --- |
@@ -14,7 +14,11 @@ One page per Queria API, written in plain HTML and JavaScript with no build step
 | [economic-impact](economic-impact/index.html) | [Economic Impact](https://economic-impact.queria.io/docs) | Direct and ripple effects of new demand in a sector |
 | [subsidies](subsidies/index.html) | [Subsidies](https://subsidies.queria.io/docs) | Open subsidies a company may apply for, from its legal entity number |
 
-## Run
+## Try registration without an API key
+
+From the repository root, run `pnpm install --frozen-lockfile`, `pnpm build`, then `python3 -m http.server 8000 --bind 127.0.0.1`. Open [the local form](http://127.0.0.1:8000/examples/registration/). It loads the built autofill module and uses fictional records in memory. Enter `見本` and choose the company. Enter `012-3456` for shipping and choose either area. The head office stays unchanged.
+
+## Run the individual API examples
 
 Serve this folder and open a page with your API key in the URL:
 
@@ -23,4 +27,4 @@ npx serve examples
 # http://localhost:3000/places/?key=qa_YOUR_KEY
 ```
 
-Create a key at [queria.io/settings/developer-keys](https://queria.io/settings/developer-keys) and register the page's origin (such as `http://localhost:3000`) on it. `_call.js` adds the key to every request and throws the API's error message; `style.css` is only the layout of the examples.
+Create a key at [queria.io/settings/keys](https://queria.io/settings/keys) and register the page's origin (such as `http://localhost:3000`) on it. `_call.js` adds the key to every request and throws the API's error message; `style.css` is only the layout of the examples.

@@ -4,6 +4,14 @@ import { geocoder } from "./index.js";
 const ok = (body: unknown) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body)));
 
 describe("geocoder", () => {
+  it("keeps all postal candidates and the data version", async () => {
+    const f = ok({ results: [{ postal_code: "0123456", town_raw: "甲" }, { postal_code: "0123456", town_raw: "乙" }], source: { version: "v1" } });
+    const { results, source } = await geocoder({ fetch: f }).postalAddresses("0123456");
+    expect(new URL(String(f.mock.calls[0][0])).pathname).toBe("/v1/postal-codes/0123456");
+    expect(results.map((r) => r.townRaw)).toEqual(["甲", "乙"]);
+    expect(source.version).toBe("v1");
+  });
+
   it("writes include as one comma-separated parameter", async () => {
     const f = ok({ address: "a", results: [], source: {} });
     await geocoder({ fetch: f }).forward({ address: "a", prefectureCode: "13", include: ["ids", "codes"] });

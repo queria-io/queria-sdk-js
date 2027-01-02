@@ -1,8 +1,10 @@
 // Shared by every API module: the key, the base URL, snake_case on the wire and camelCase in JavaScript.
 
 export type Options = {
-  /** Queria API key. A browser key (`qa_`) is sent as `?key=`; any other key as `Authorization: Bearer` */
+  /** Sent in the Authorization header, including keys starting with qa_. */
   key?: string;
+  /** Only for public, origin-restricted browser keys. Sent in the URL instead of a header. */
+  browserKey?: string;
   /** Base URL of the API */
   api?: string;
   fetch?: typeof fetch;
@@ -77,10 +79,14 @@ export type Call = {
 export const caller = (defaultApi: string, Error: new (status: number, code: string, message: string) => QueriaError, options: Options = {}): Call => {
   const api = options.api ?? defaultApi;
   const f = options.fetch ?? globalThis.fetch.bind(globalThis);
-  const browserKey = options.key?.startsWith("qa_") ? options.key : undefined;
-  const serverKey = options.key && !browserKey ? options.key : undefined;
+  const { key: serverKey, browserKey } = options;
+  if (browserKey && serverKey) throw new TypeError("Pass either key or browserKey");
+  if (browserKey && !browserKey.startsWith("qa_")) throw new TypeError("Expected a browser API key");
   const request = async (path: string, query: Query, init: RequestInit, raw: boolean, keep?: string): Promise<unknown> => {
     const headers = new Headers(init.headers);
+    if ((serverKey || browserKey) && headers.has("Authorization")) {
+      throw new TypeError("Supply credentials through client options or Authorization, not both");
+    }
     if (serverKey) headers.set("Authorization", `Bearer ${serverKey}`);
     const search = params({ ...query, key: browserKey }).toString();
     const res = await f(`${api}${path}${search ? `?${search}` : ""}`, { ...init, headers });
